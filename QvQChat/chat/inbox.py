@@ -19,13 +19,13 @@ from pathlib import Path
 from .. import texts, utils
 from ..agent.tools import ToolContext
 from ..conversation import handover
-from ..conversation.policy import apply_priority, get_policy, listen_allowed
+from ..conversation.policy import apply_priority, get_policy, listen_allowed, session_limit_of, turn_input_limit_of
 from ..conversation.service import DASHBOARD_PLATFORM, make_chat_key, parse_chat_key, strip_isolation
 from ..dashboard.live import bind as live_bind
 from ..utils import strip_stray_tags
 from ..conversation.delivery import strip_output_tag
+from ..engine import tokens
 from ..engine.base import ChatRequest, TaskSpec
-from ..tools_builtin.agent import demote_to_background
 from .recovery import INFLIGHT_KEY_PREFIX, RecoveryMixin
 
 CONFIRM_WORDS = {"确认", "確認", "确定", "確定", "是", "confirm", "yes", "y", "ok"}
@@ -81,6 +81,10 @@ class _HandoverAbort(Exception):
 def _is_stop_phrase(text: str) -> bool:
     """是否为纯停止指令（用于任务运行中的免判定硬中断）。"""
     return bool(_STOP_PHRASE_RE.match(str(text or "").strip()))
+
+
+def _noop(*_args, **_kwargs) -> None:
+    """并行支线的直播回调空实现：支线不绑 live。"""
 
 
 def _json_line_of(raw: str) -> str:
@@ -565,9 +569,12 @@ class InboxMixin(RecoveryMixin):
             if last:
                 gap = now - last
             self.rt.burst_last[f"{chat_key}:{sender}"] = now
-# 仅在防抖窗口内或上一轮分段尚未发完时才打断（护栏，防误伤）
+# 仅在防抖窗口内或分段发送中才打断（护栏，防误伤）。
+# 发送中=真发送阶段（_sending_now）：生成期不在此列——生成窗口动辄数十秒，
+# 活跃群里任何新消息都会命中信号，把已生成完的回复在发送前整条静默吞掉；
+# 生成期的新消息交给 live 冲突决策（queue/demote/interrupt）处置
         in_debounce = chat_key in self.rt.pending
-        sending = chat_key in getattr(delivery, "_budget_start", {})
+        sending = chat_key in getattr(delivery, "_sending_now", set())
         if not (in_debounce or sending):
             return
         try:
@@ -587,7 +594,7 @@ class InboxMixin(RecoveryMixin):
         if not hit:
             return
         delivery.interrupt(chat_key)
-        self.logger.info(f"hard interrupt triggered for {chat_key}")
+        self.logger.warning(f"hard interrupt triggered for {chat_key}")
         if wants_recall and bool(getattr(self.cfg, "humanize_recall_message", True)):
             await delivery.recall_last(chat_key)
 
@@ -604,7 +611,7 @@ class InboxMixin(RecoveryMixin):
         global_limit = int(getattr(self.cfg, "daily_token_limit", 0) or 0)
         if global_limit > 0 and int(data.get("tokens", 0) or 0) >= global_limit:
             return True
-        session_limit = int((await get_policy(self.sdk, chat_key)).get("session_budget") or 0)
+        session_limit = session_limit_of(await get_policy(self.sdk, chat_key), self.cfg)
         if session_limit > 0:
             by_chat = data.get("by_chat")
             used = int((by_chat or {}).get(chat_key, 0) or 0) if isinstance(by_chat, dict) else 0
@@ -1121,7 +1128,7 @@ class InboxMixin(RecoveryMixin):
         """auto 模式的三选判定：cheap 模型结合当前任务与新消息给出决定。
 
         返回 (decision, 理由, 人设化话术)。decision 三选：
-        demote=旧任务转后台子智能体续跑、新消息立即处理 / interrupt=旧任务作废 / queue=跑完再处理。
+        demote=旧任务原地继续、新消息立即并行回复 / interrupt=旧任务作废 / queue=跑完再处理。
         话术给用户看（"先回你这个，那个排着"），机制术语不外露；queue 的话术留空（完全静默）。
         任何失败回退 ("queue", "fallback", "")——宁可排队也不要误杀正在跑的任务。
         """
@@ -1174,8 +1181,8 @@ class InboxMixin(RecoveryMixin):
                         "content": (
                             "A bot is mid-task when a NEW user message arrives. Decide ONE of three: "
                             "demote — the new message is an independent request/question unrelated to the "
-                            "running task and the task still needs a while: move the old task to a "
-                            "background sub-agent and handle the new message right now; "
+                            "running task: let the task keep running and answer the new message right now "
+                            "in parallel (the bot handles both; nothing is cancelled); "
                             "interrupt — the new message corrects/cancels/asks to stop the running task, "
                             "or answers a question the bot asked (e.g. agreeing to a pending confirmation): "
                             "discard the old task; "
@@ -1283,11 +1290,13 @@ class InboxMixin(RecoveryMixin):
             return
         self._batch_message(last_event, chat_key, "", [], items=merged_items)
 
-    def _lock_for(self, chat_key: str) -> asyncio.Lock:
-        lock = self.rt.chat_locks.get(chat_key)
+    def _lock_for(self, chat_key: str, side: bool = False) -> asyncio.Lock:
+# 支线锁与主锁分键：支线回合之间互斥，但不与主线上正在跑的任务互斥
+        key = chat_key + "\x00side" if side else chat_key
+        lock = self.rt.chat_locks.get(key)
         if lock is None:
             lock = asyncio.Lock()
-            self.rt.chat_locks[chat_key] = lock
+            self.rt.chat_locks[key] = lock
         return lock
 
     def _is_self_event(self, event) -> bool:
@@ -1413,17 +1422,24 @@ class InboxMixin(RecoveryMixin):
                 return
 # 长任务冲突判定必须在锁外：per-chat 锁被运行中的任务整轮持有，
 # 锁内再看 live 已等任务跑完，auto 判定会失效
-        if not await self._live_conflict(chat_key, entry["event"], entry["items"]):
+        flow = await self._live_conflict(chat_key, entry["event"], entry["items"])
+        if not flow:
+            return
+        if flow == "side":
+# 并行支线：旧任务还在主锁里跑，新消息不等它——走支线锁另起回合，两条回复各答各的
+            async with self._lock_for(chat_key, side=True):
+                await self._process_locked(entry["event"], entry["items"], chat_key, origin, side=True)
             return
 # per-chat 锁真正生效——聚合触发与定时任务/面板并发互斥，防止交错写上下文
         async with self._lock_for(chat_key):
             await self._process_locked(entry["event"], entry["items"], chat_key, origin)
 
     async def _handle_auto_decision(self, chat_key: str, event, items: list, old_live,
-                                    decision: str, line: str, labeled: str = "") -> bool:
+                                    decision: str, line: str, labeled: str = "") -> bool | str:
         """auto 三选判定（demote/interrupt/queue）的统一收尾：回执 + 旧任务去向。
 
-        返回 True = 现在处理新消息（demote/interrupt）；False = 已静默入队（queue）。
+        返回 "side" = 新消息走并行支线（demote：旧任务原地继续，两条回复各答各的）；
+        True = 现在处理新消息（interrupt：旧任务已中止）；False = 已静默入队（queue）。
         回执合一：decide 的话术就是唯一回执——queue 完全静默（line 即便非空也丢弃，
         不再叠加排队播报二连发）；demote/interrupt 按 say_mode 决定人设话术还是固定模板。
         """
@@ -1433,23 +1449,8 @@ class InboxMixin(RecoveryMixin):
             return False
         say_style = str(getattr(self.cfg, "interrupt_say_mode", "persona") or "persona")
         if decision == "demote":
-# 让路后台：任务文本取发起时的原始 prompt（live.prompt），缺失才兜底已有输出开头
-            task_text = utils.truncate(str(getattr(old_live, "prompt", "") or "").strip(), 800)
-            if not task_text:
-                task_text = (
-                    utils.truncate(str(old_live.text or "").strip(), 200)
-                    + "（原任务文本缺失，以下是已产生输出）"
-                )
-            partial = utils.truncate(str(old_live.text or "").strip(), 1500)
-            old_live.cancel()
-            try:
-                await demote_to_background(
-                    main=self, event=event, chat_key=chat_key,
-                    task_prompt=texts.t("demote_task_prompt", task=task_text, partial=partial or "（尚无输出）"),
-                )
-            except Exception as e:
-# 降级失败不阻断新消息处理：旧任务已取消，日志留痕便于排查
-                self.logger.warning(f"demote to background failed ({chat_key}): {e}")
+# 让路=并行：旧任务不取消、不重起（进程内的工具状态原样保留），新消息另起支线回合
+            self.logger.info(f"live task keeps running, new message answered in parallel ({chat_key}): mode=auto")
         else:
 # interrupt：中断上下文留给即将开始的新回合（模型知道上一轮做到哪被叫停了）
             current = str(getattr(old_live, "text", "") or "").strip()
@@ -1465,16 +1466,22 @@ class InboxMixin(RecoveryMixin):
                 "interrupt_auto_demote" if decision == "demote" else "interrupt_auto_stop"
             )
             if reply:
-                try:
-                    await event.reply(reply)
-                except Exception:
-                    pass
-        return True
+# 走 delivery 直发（失败入待发队列）：裸 event.reply 失败无信号，回执静默丢失
+                delivery = getattr(self, "delivery", None)
+                if delivery is not None:
+                    await delivery._send_plain(event, reply)
+                else:
+                    try:
+                        await event.reply(reply)
+                    except Exception:
+                        pass
+        return "side" if decision == "demote" else True
 
-    async def _live_conflict(self, chat_key: str, event, items: list) -> bool:
-        """任务运行中收到新消息：按 interrupt_mode 决定让路（demote/interrupt）还是排队。
+    async def _live_conflict(self, chat_key: str, event, items: list) -> bool | str:
+        """任务运行中收到新消息：按 interrupt_mode 决定让路（并行支线/中止）还是排队。
 
-        返回 True = 现在就该处理这条消息（无任务或已让路）；
+        返回 True = 现在就该在主线处理这条消息（无任务或旧任务已中止）；
+        返回 "side" = 走并行支线（旧任务仍在主锁内运行）；
         返回 False = 已排入等待队列，等当前任务结束后合并处理。
         """
         registry = getattr(self, "live_registry", None)
@@ -1522,13 +1529,15 @@ class InboxMixin(RecoveryMixin):
 
         self.rt.merge_timers[chat_key] = self.spawn(_merge_fire())
 
-    async def _process_locked(self, event, items: list, chat_key: str, origin: str = "chat") -> None:
+    async def _process_locked(self, event, items: list, chat_key: str, origin: str = "chat",
+                              side: bool = False) -> None:
         try:
-# H3 响应预算：从生成开始计时，发送层据此降级打字延迟
-            try:
-                self.delivery.begin_budget(chat_key, float(getattr(self.cfg, "humanize_budget_seconds", 7.0) or 0))
-            except Exception:
-                pass
+            if not side:
+# H3 响应预算：从生成开始计时，发送层据此降级打字延迟（支线不重置主线的计时）
+                try:
+                    self.delivery.begin_budget(chat_key, float(getattr(self.cfg, "humanize_budget_seconds", 7.0) or 0))
+                except Exception:
+                    pass
             built = await self._scene_context(event, items, chat_key, origin)
             if built is None:
                 return
@@ -1536,10 +1545,16 @@ class InboxMixin(RecoveryMixin):
             labeled, images, combined_text = await self._emit_and_label(event, items, chat_key, is_group, sender_id, sender_name)
             if await self._over_budget_gate(event, chat_key, sender_id, origin):
                 return
-            settled = await self._interrupt_settle(chat_key, event, items, labeled)
-            if settled is None:
-                return
-            live, (on_delta, on_reset, on_tool_event, on_reasoning), interrupted_note = settled
+            if side:
+# 支线不抢直播位（面板继续看主线任务的流）、不取中断注记（属于下一个主线回合）
+                live = None
+                on_delta = on_reset = on_tool_event = on_reasoning = _noop
+                interrupted_note = ""
+            else:
+                settled = await self._interrupt_settle(chat_key, event, items, labeled)
+                if settled is None:
+                    return
+                live, (on_delta, on_reset, on_tool_event, on_reasoning), interrupted_note = settled
             # 会话让渡路由：让渡进行中本轮改走 _process_handover（上下文/人格/记忆
             # 全部绕开，让渡内容不进主会话）；到期（轮数尽/空闲超时）先收场再落回主链路
             ho_state = await self._handover_state(chat_key)
@@ -1586,15 +1601,24 @@ class InboxMixin(RecoveryMixin):
             await self._maybe_send_opening(event, chat_key, prepared, persona)
             if interrupted_note:
                 contexts.append({"role": "user", "content": interrupted_note})
+            if side:
+# 支线提示只进本轮请求、不落库：告诉模型上一条还在后台跑，别重复做它
+                running = getattr(self, "live_registry", None)
+                old = running.get(chat_key) if running is not None else None
+                task = utils.truncate(str(getattr(old, "prompt", "") or getattr(old, "text", "") or "").strip(), 120)
+                if task:
+                    contexts.append({"role": "user", "content": texts.t("side_turn_note", task=task)})
             on_tool_round = self._tool_round_noticer(event)
             relay_send, relay_last = self._intermediate_relayer(event)
 
 # 悬空回复标记：生成开始落盘（记录将送入模型的 labeled 文本），实例崩溃重启后
-# 据此重跑该轮；完成/异常/取消均在 finally 清除，保证正常路径无残留
-            await self.sdk.storage.aset(
-                INFLIGHT_KEY_PREFIX + chat_key,
-                {"text": labeled, "origin": origin, "ts": time.time()},
-            )
+# 据此重跑该轮；完成/异常/取消均在 finally 清除，保证正常路径无残留。
+# 标记按会话单槽，属于主线回合——支线不写（否则会覆盖/清掉主线的标记）
+            if not side:
+                await self.sdk.storage.aset(
+                    INFLIGHT_KEY_PREFIX + chat_key,
+                    {"text": labeled, "origin": origin, "ts": time.time()},
+                )
             try:
                 try:
 # 会话策略叠加闸门优先级：插话让位于用户直接提问（0=直答 / 6=插话），
@@ -1607,6 +1631,17 @@ class InboxMixin(RecoveryMixin):
                         policy.get("low_token")
                         or (bool(getattr(self.cfg, "budget_auto_on_limit", False)) and await self._over_token_limit(chat_key))
                     ) else ""
+# 单回合输入 token 上限（管理员限额，防单条超长输入烧配额；管理员豁免）：
+# system + 历史 + 本条消息合计估算，超限拒绝回答——不发起模型调用
+                    input_cap = turn_input_limit_of(policy, self.cfg)
+                    if input_cap > 0 and not self.is_admin(sender_id, "chat", event.get_platform() or ""):
+                        used = tokens.count_tokens(system) + tokens.messages_tokens(contexts + [user_msg])
+                        if used > input_cap:
+                            reply = texts.t("input_too_long", used=used, limit=input_cap)
+                            await self.sessions.finalize(chat_key, "", trace=[], rounds=None, usage=None, model="", user_id=sender_id, skip_append=True)
+                            await self.delivery.deliver_reply(event, reply, [], origin=origin)
+                            self.logger.info(f"turn input over limit, rejected ({chat_key}): {used}>{input_cap}")
+                            return
                     run_coro = self.runner.run(
                         system=system,
                         messages=contexts + [user_msg],
@@ -1725,7 +1760,8 @@ class InboxMixin(RecoveryMixin):
                             f"empty reply after cleanup (model={getattr(result, 'model', '')}, tools={len(result.tool_trace)}), skipped sending ({chat_key})"
                         )
                     await self.sessions.finalize(chat_key, "", trace=result.tool_trace, rounds=getattr(result, "rounds", None), usage=result.usage, model=getattr(result, "model", ""), user_id=sender_id, skip_append=True)
-                    self._drain_waiting(chat_key)
+                    if not side:
+                        self._drain_waiting(chat_key)
                     return
                 reply = reply or texts.t("no_reply_content")
                 await self.sessions.finalize(chat_key, reply, trace=result.tool_trace, rounds=getattr(result, "rounds", None), usage=result.usage, model=getattr(result, "model", ""), user_id=sender_id)
@@ -1745,17 +1781,20 @@ class InboxMixin(RecoveryMixin):
                     await self.delivery.deliver_reply(event, reply, result.tool_trace, force=force_forward, rounds=getattr(result, "rounds", None), origin=origin)
 # 记录回复时间：回复合并窗口的起点（窗口内后续消息合并为一次后续回复）
                 self.rt.last_reply_ts[chat_key] = time.time()
-                self._drain_waiting(chat_key)
+# 等待队列由主线回合收尾时回灌；支线收尾不碰（主线任务可能还在跑）
+                if not side:
+                    self._drain_waiting(chat_key)
             finally:
 # 删除失败必须当场暴露并重试：残留标记会在下次重启被恢复例程重放成"自动重发"
-                try:
-                    await self.sdk.storage.adelete(INFLIGHT_KEY_PREFIX + chat_key)
-                except Exception as e:
-                    self.logger.warning(f"inflight marker delete failed ({chat_key}): {e}")
+                if not side:
                     try:
                         await self.sdk.storage.adelete(INFLIGHT_KEY_PREFIX + chat_key)
-                    except Exception as e2:
-                        self.logger.error(f"inflight marker delete retry failed ({chat_key}): {e2}")
+                    except Exception as e:
+                        self.logger.warning(f"inflight marker delete failed ({chat_key}): {e}")
+                        try:
+                            await self.sdk.storage.adelete(INFLIGHT_KEY_PREFIX + chat_key)
+                        except Exception as e2:
+                            self.logger.error(f"inflight marker delete retry failed ({chat_key}): {e2}")
         except Exception as e:
             # 失败通知按来源区分：用户主动触发（chat/dashboard 等才收完整错误）；
             # 被动触发（plugin 插话等）用户没有发起消息，默认静默只记日志，避免错误刷屏
@@ -1763,15 +1802,18 @@ class InboxMixin(RecoveryMixin):
 # 中止现场落库：取消/超时分支已各自落部分输出，这里兜住其余异常（模型连坏/
 # 基础设施炸）——把已产生的输出与工具轨迹存进会话，下一轮模型与面板都看得到
 # "上一回合走到哪、为什么断"；无输出时也留一条中止标记（用户消息已由 prepare 落库，
-# 缺 assistant 侧会让下一轮历史缺半边）
+# 缺 assistant 侧会让下一轮历史缺半边）。支线没有 live，只需补中止标记
             failed_live = locals().get("live")
-            if failed_live is not None and chat_key:
+            if chat_key and (failed_live is not None or side):
                 try:
-                    partial, partial_trace, partial_rounds = failed_live.partial_record()
-                    if partial or partial_trace:
-                        await self.sessions.append(chat_key, "assistant", partial, trace=partial_trace, rounds=partial_rounds)
-                    else:
+                    if failed_live is None:
                         await self.sessions.append(chat_key, "assistant", texts.t("turn_aborted_note", error=utils.truncate(str(e), 120)))
+                    else:
+                        partial, partial_trace, partial_rounds = failed_live.partial_record()
+                        if partial or partial_trace:
+                            await self.sessions.append(chat_key, "assistant", partial, trace=partial_trace, rounds=partial_rounds)
+                        else:
+                            await self.sessions.append(chat_key, "assistant", texts.t("turn_aborted_note", error=utils.truncate(str(e), 120)))
                 except Exception as save_err:
                     self.logger.debug(f"partial save on failure failed: {save_err}")
             if origin == "plugin" and not bool(getattr(self.cfg, "notify_on_passive_failure", False)):
@@ -1934,7 +1976,8 @@ class InboxMixin(RecoveryMixin):
     async def _over_budget_gate(self, event, chat_key: str, sender_id: str, origin: str) -> bool:
         """预算闸门步：日/会话超限拦截（True=本轮跳过）。拦截语义见内注。"""
         limit = int(getattr(self.cfg, "daily_token_limit", 0) or 0)
-        session_budget = int((await get_policy(self.sdk, chat_key)).get("session_budget") or 0)
+        policy = await get_policy(self.sdk, chat_key)
+        session_budget = session_limit_of(policy, self.cfg)
         if limit or session_budget:
             usage_today = await self._usage_today()
             used_today = int(usage_today.get("tokens", 0) or 0)
@@ -1950,7 +1993,7 @@ class InboxMixin(RecoveryMixin):
 # budget_auto_on_limit 开启时不拦截：超限自动转入低token模式继续对话（见 budget_effective）
                 if origin == "plugin":
                     self.logger.info(f"over token limit, plugin turn skipped ({chat_key})")
-                    return
+                    return True
                 notice_key = f"QvQChat:usage:limit_noticed:{time.strftime('%Y-%m-%d')}:{chat_key}"
                 if not await self.sdk.storage.aget(notice_key, False):
                     await self.sdk.storage.aset(notice_key, True)
@@ -1958,7 +2001,7 @@ class InboxMixin(RecoveryMixin):
                         await event.reply(texts.t("session_limit_reached", used=used_session, limit=session_budget))
                     else:
                         await event.reply(texts.t("daily_limit_reached", used=used_today, limit=limit))
-                return
+                return True
         return False
 
     async def _interrupt_settle(self, chat_key: str, event, items: list, labeled: str):
@@ -1993,7 +2036,7 @@ class InboxMixin(RecoveryMixin):
                     )
             live = registry.start(chat_key)
             live.task = asyncio.current_task()
-# 任务发起时的原始文本：auto demote 让路时靠它把旧任务转交后台续跑
+# 任务发起时的原始文本：并行支线据此提示模型"上一条还在跑，别重复做"
             live.prompt = labeled
             on_delta, on_reset, on_tool_event, on_reasoning = live_bind(live)
         else:

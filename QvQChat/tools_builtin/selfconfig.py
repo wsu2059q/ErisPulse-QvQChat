@@ -439,6 +439,11 @@ async def session_settings(ctx: ToolContext, action: str = "get", chat_key: str 
             "low_token": policy.get("low_token"),
             "priority": policy.get("priority"),
             "session_budget": policy.get("session_budget"),
+            "session_budget_set": policy.get("session_budget_set"),
+            "session_budget_default": int(getattr(ctx.config, "session_budget_default", 0) or 0),
+            "turn_input_limit": policy.get("turn_input_limit"),
+            "turn_input_limit_set": policy.get("turn_input_limit_set"),
+            "turn_input_token_limit": int(getattr(ctx.config, "turn_input_token_limit", 0) or 0),
             "low_token_active": await budget_effective(ctx.sdk, ctx.config, key),
             "usage_today": {
                 "session_tokens": session_tokens,
@@ -470,7 +475,9 @@ async def session_settings(ctx: ToolContext, action: str = "get", chat_key: str 
         if "priority" in settings:
             policy_patch["priority"] = str(settings["priority"])
         if "session_budget" in settings:
-            policy_patch["session_budget"] = settings["session_budget"]
+            policy_patch["session_budget"] = settings["session_budget"]  # null=跟随全局默认
+        if "turn_input_limit" in settings:
+            policy_patch["turn_input_limit"] = settings["turn_input_limit"]  # null=跟随全局默认
         if policy_patch:
             await set_policy(ctx.sdk, key, **policy_patch)
             applied.extend(sorted(policy_patch))

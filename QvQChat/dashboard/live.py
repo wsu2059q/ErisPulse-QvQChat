@@ -20,7 +20,7 @@ class LiveStream:
     agent: str = ""
     status: str = "running"
     text: str = ""
-    # 任务发起时的原始用户文本：demote（让路后台续跑）时据此重建任务
+    # 任务发起时的原始用户文本：并行支线据此提示模型"上一条还在跑，别重复做"
     prompt: str = ""
     reasoning: str = ""
     steps: list = field(default_factory=list)

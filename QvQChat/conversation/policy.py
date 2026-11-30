@@ -43,34 +43,112 @@ async def get_policy(sdk: Any, chat_key: str) -> dict:
         session_budget = max(0, int(raw.get("session_budget") or 0))
     except (TypeError, ValueError):
         session_budget = 0
+    try:
+        turn_input_limit = max(0, int(raw.get("turn_input_limit") or 0))
+    except (TypeError, ValueError):
+        turn_input_limit = 0
     return {
         "muted": bool(raw.get("muted", False)),
         "low_token": bool(raw.get("low_token", False)),
         "priority": priority,
         "session_budget": session_budget,
+        "session_budget_set": "session_budget" in raw,
+        "turn_input_limit": turn_input_limit,
+        "turn_input_limit_set": "turn_input_limit" in raw,
         "full_access": bool(raw.get("full_access", False)),
     }
 
 
+def session_limit_of(policy: dict, config: Any) -> int:
+    """会话日限额的三态合成：显式设置用显式值（0=本会话不限）；未设置跟随全局默认。"""
+    if policy.get("session_budget_set"):
+        return int(policy.get("session_budget") or 0)
+    try:
+        return max(0, int(getattr(config, "session_budget_default", 0) or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def turn_input_limit_of(policy: dict, config: Any) -> int:
+    """单回合输入 token 上限的三态合成：会话显式值（0=不限）优先，未设置跟随全局。"""
+    if policy.get("turn_input_limit_set"):
+        return int(policy.get("turn_input_limit") or 0)
+    try:
+        return max(0, int(getattr(config, "turn_input_token_limit", 0) or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
 async def set_policy(sdk: Any, chat_key: str, **updates) -> dict:
-    """更新会话策略（只传要改的键），返回更新后的完整策略。非法值静默归一。"""
-    current = await get_policy(sdk, chat_key)
+    """更新会话策略（只传要改的键），返回更新后的完整策略。非法值静默归一。
+
+    存储只保留显式设置过的键：session_budget / turn_input_limit 传 None 删键
+    （回到"跟随全局默认"），未传则不动——get_policy 规范化结果不再整包写回，
+    否则默认值 0 会永久占据存储，"未设置=跟随全局默认"无法表达。
+    """
+    chat_key = str(chat_key or "")
+    raw = {}
+    try:
+        raw = await sdk.storage.aget(POLICY_PREFIX + chat_key, {})
+    except Exception:
+        raw = {}
+    if not isinstance(raw, dict):
+        raw = {}
     if "muted" in updates:
-        current["muted"] = bool(updates["muted"])
+        raw["muted"] = bool(updates["muted"])
     if "low_token" in updates:
-        current["low_token"] = bool(updates["low_token"])
+        raw["low_token"] = bool(updates["low_token"])
     if "priority" in updates:
         priority = str(updates["priority"] or "normal").lower()
-        current["priority"] = priority if priority in PRIORITY_LEVELS else "normal"
+        raw["priority"] = priority if priority in PRIORITY_LEVELS else "normal"
     if "session_budget" in updates:
-        try:
-            current["session_budget"] = max(0, int(updates["session_budget"] or 0))
-        except (TypeError, ValueError):
-            current["session_budget"] = 0
+        value = updates["session_budget"]
+        if value is None:
+            raw.pop("session_budget", None)  # 删键=回到"跟随全局默认"
+        else:
+            try:
+                raw["session_budget"] = max(0, int(value or 0))
+            except (TypeError, ValueError):
+                raw["session_budget"] = 0
+    if "turn_input_limit" in updates:
+        value = updates["turn_input_limit"]
+        if value is None:
+            raw.pop("turn_input_limit", None)
+        else:
+            try:
+                raw["turn_input_limit"] = max(0, int(value or 0))
+            except (TypeError, ValueError):
+                raw["turn_input_limit"] = 0
     if "full_access" in updates:
-        current["full_access"] = bool(updates["full_access"])
-    await sdk.storage.aset(POLICY_PREFIX + str(chat_key or ""), current)
-    return current
+        raw["full_access"] = bool(updates["full_access"])
+    await sdk.storage.aset(POLICY_PREFIX + chat_key, raw)
+    return await get_policy(sdk, chat_key)
+
+
+async def migrate_legacy_policy_defaults(sdk) -> int:
+    """旧版把 get_policy 的全量规范化结果整包写回，未设置的 session_budget 以 0 落库。
+
+    0 在旧语义是"不限"，在新三态里是"显式不限"——恰好等价于旧行为，但会挡住
+    全局默认（session_budget_default）生效。迁移把显式 0 删键：未单独设过的会话
+    回到跟随全局默认；真想"该会话不限"的用户在面板重新设一次 0 即可。
+    """
+    removed = 0
+    try:
+        keys = [k for k in await sdk.storage.aget_all_keys() if isinstance(k, str) and k.startswith(POLICY_PREFIX)]
+    except Exception:
+        return 0
+    for key in keys:
+        try:
+            raw = await sdk.storage.aget(key, None)
+            if not isinstance(raw, dict):
+                continue
+            if raw.get("session_budget") == 0 and raw.get("turn_input_limit", "absent") == "absent":
+                raw.pop("session_budget", None)
+                await sdk.storage.aset(key, raw)
+                removed += 1
+        except Exception:
+            continue
+    return removed
 
 
 async def listen_allowed(config: Any, sdk: Any, chat_key: str) -> bool:
@@ -102,7 +180,7 @@ async def budget_effective(sdk: Any, config: Any, chat_key: str) -> bool:
     global_limit = int(getattr(config, "daily_token_limit", 0) or 0)
     if global_limit > 0 and int(data.get("tokens", 0) or 0) >= global_limit:
         return True
-    session_limit = int(policy.get("session_budget") or 0)
+    session_limit = session_limit_of(policy, config)
     if session_limit > 0:
         by_chat = data.get("by_chat")
         used = int((by_chat or {}).get(chat_key, 0) or 0) if isinstance(by_chat, dict) else 0

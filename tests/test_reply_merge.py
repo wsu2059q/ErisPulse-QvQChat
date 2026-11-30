@@ -52,8 +52,10 @@ async def test_flush_holds_during_merge_window():
 
 async def test_merge_timer_drains_into_single_turn():
     """窗口到点：等待队列整体回灌为一次聚合回合（一个回复）。"""
-    main = make_merge_main(reply_merge_window=0.15)
-    main.rt.last_reply_ts["onebot11:group:1"] = time.time() - 0.05
+# 窗口与回拨取大值：Windows 时钟 15.6ms 量化 + 全量运行的负载抖动，
+# 留几百毫秒余量，否则此用例在全量后段会偶发"两条只入队一条"
+    main = make_merge_main(reply_merge_window=0.6)
+    main.rt.last_reply_ts["onebot11:group:1"] = time.time() - 0.3
     ev1 = FakeChatEvent(text="第一句", user_id="u2", user_name="路人甲", at=True)
     ev2 = FakeChatEvent(text="第二句", user_id="u3", user_name="路人乙", at=True)
     await Main._on_message(main, ev1)
@@ -66,7 +68,7 @@ async def test_merge_timer_drains_into_single_turn():
         await Main._flush_pending(main, key)
     assert main.rt.waiting.get("onebot11:group:1"), "两条都应挂入等待队列"
     assert len(main.captured) == 0
-    await asyncio.sleep(0.3)  # 合并定时器到点回灌
+    await asyncio.sleep(0.35)  # 合并定时器到点回灌
     await asyncio.sleep(0.2)  # 回灌后聚合窗口走完再处理
     assert main.captured, "窗口到点必须合并回灌为一个回合"
     assert len(main.captured) == 1, "多条消息只开一次回合"

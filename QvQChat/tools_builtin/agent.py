@@ -113,8 +113,7 @@ async def spawn_agent(ctx: ToolContext, task: str, tools: list[str] | None = Non
 async def _launch_background(main, sub_key: str, sub_ctx, system: str, tools: list[str], task: str) -> asyncio.Task:
     """后台执行公共体：探针写 running + spawn _run_background + 注册进程内可取消任务。
 
-    spawn_agent 的 background 分支与 demote_to_background 共用，保证两条路径的
-    崩溃恢复探针 / qvq.subagent_done 回插 / 取消注册表行为完全一致。
+    崩溃恢复探针 / qvq.subagent_done 回插 / 取消注册表在此统一。
     """
     await _subjob_probe(main, sub_key, {
         "sub_key": sub_key,
@@ -151,66 +150,13 @@ async def _launch_background(main, sub_key: str, sub_ctx, system: str, tools: li
     return spawned
 
 
-async def demote_to_background(main, event, chat_key: str, task_prompt: str) -> str:
-    """长任务让路：把被新消息打断的任务转为后台子智能体续跑（auto demote 决策的执行端）。
-
-    与 spawn_agent(background) 的差别：任务文本由调用方拼接（原任务+已有部分输出）、
-    不注入父会话上下文（正被让路的对话对续跑无意义）、无确认器与工具透传。
-    返回 sub_key；子智能体跑完经 qvq.subagent_done 自动插回 chat_key 会话。
-    """
-    chat_key = str(chat_key or "")
-# 防重入：子智能体自己的回合不会再产生 demote（避免 sub 生 sub 无限嵌套）
-    if chat_key.startswith("sub:"):
-        raise ValueError("demote_to_background cannot run inside a sub-agent session")
-    task_prompt = str(task_prompt or "").strip()
-    if not task_prompt:
-        raise ValueError("demote_to_background requires a non-empty task prompt")
-    sub_key = "sub:" + chat_key + ":demote:" + uuid.uuid4().hex[:8]
-    data = vars(main.cfg).copy()
-    data["max_tool_rounds"] = 10
-    sub_cfg = SimpleNamespace(**data)
-# 发送身份与目标完整继承发起会话：platform/detail_type/target_id/user_id/self_id 从事件取，
-# 子智能体汇报（qvq.subagent_done 的插回）与主动发送才落到正确的群/私聊与账户
-    platform = str(event.get_platform() or "")
-    is_group = bool(event.is_group_message())
-    target_id = str(event.get_group_id() or "") if is_group else str(event.get_user_id() or "")
-    self_id = ""
-    try:
-        self_id = str(event.get_self_account_id() or "")
-    except Exception:
-        self_id = ""
-    sub_ctx = ToolContext(
-        main=main,
-        sdk=main.sdk,
-        config=sub_cfg,
-        chat_key=sub_key,
-        session_key=sub_key,
-        platform=platform,
-        detail_type="group" if is_group else "private",
-        target_id=target_id,
-        user_id=str(event.get_user_id() or ""),
-        event=event,
-        origin="chat",
-        confirmer=None,
-        scene_note="",
-        parent_chat_key=chat_key,
-        self_id=self_id,
-    )
-# 不加 _context_block：主会话正要让路给新消息，历史对话塞给续跑任务反而干扰
-    system = texts.t("subagent_system", task=utils.truncate(task_prompt, 500))
-    await main.sessions.append(sub_key, "user", task_prompt)
-    await main.sessions.set_group_name(sub_key, utils.truncate(task_prompt, 40))
-    await _launch_background(main, sub_key, sub_ctx, system, [], task_prompt)
-    return sub_key
-
-
 async def _run_background(main, sub_key: str, sub_ctx, system: str, tools: list[str], task: str) -> None:
     """后台执行体：跑完落探针 + emit qvq.subagent_done（Main 监听后插回主会话消化）。
 
     成败都 emit：失败静默违背"自动汇报"承诺——发起者应知道任务黄了。
     过程回调绑定面板 LiveStream（编排页可围观流式内部过程），终态撤下注册表。
     """
-# 直发身份头（demote 与 spawn 双路径统一在此补）：send_message 首行加来源声明
+# 直发身份头：子智能体 send_message 首行加来源声明
     if not str(getattr(sub_ctx, "agent_label", "") or ""):
         sub_ctx.agent_label = texts.t("subagent_send_header")
 # 里程碑播报（默认关）：subagent_progress_on 开启时每工具轮次 emit，

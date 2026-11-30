@@ -17,6 +17,9 @@ class ChatRequest:
     model: str | None = None
     temperature: float | None = None
     max_tokens: int | None = None
+# 输出总预算（管理员 max_output_tokens，0=不钳制）：引擎的空正文放大与截断续写
+# 会叠加输出量，单次 max_tokens 钳不住——续写/放大时以此为硬顶
+    output_budget: int = 0
     needs: list | None = None
 # 思考模式控制："" 不干预；low/medium/high 传 reasoning_effort；off 尝试关闭思考
     reasoning_effort: str = ""

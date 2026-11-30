@@ -80,6 +80,25 @@ class _ThinkDeltaFilter:
         return joined
 
 
+def _raised_tokens(kwargs: dict, request: ChatRequest) -> int:
+    """截断自愈的放大值：无预算约束按原逻辑 *4（封顶 65536）；有输出总预算时不超过预算。"""
+    base = int(kwargs.get("max_tokens") or 2048)
+    raised = min(base * 4, 65536)
+    budget = int(getattr(request, "output_budget", 0) or 0)
+    return min(raised, budget) if budget > 0 else raised
+
+
+def _continued_tokens(kwargs: dict, request: ChatRequest, produced: str) -> int:
+    """截断续写的单次配额：有输出总预算时为"预算 − 已产出"（下限 256）；无预算保持原单次值。"""
+    budget = int(getattr(request, "output_budget", 0) or 0)
+    if budget <= 0:
+        return int(kwargs.get("max_tokens") or 0)
+    from .tokens import count_tokens
+
+    used = count_tokens(produced)
+    return max(256, budget - used)
+
+
 class OpenAIEngine:
     def __init__(self):
         self._clients: dict[tuple, AsyncOpenAI] = {}
@@ -245,7 +264,7 @@ class OpenAIEngine:
                 cleaned.append(message)
         return cleaned
 
-    async def _stream_chat(self, client, kwargs: dict, on_delta, on_reset=None, on_reasoning=None):
+    async def _stream_chat(self, client, kwargs: dict, on_delta, on_reset=None, on_reasoning=None, request: ChatRequest | None = None):
 
 
         filter_ = _ThinkDeltaFilter()
@@ -338,7 +357,7 @@ class OpenAIEngine:
         if finish == "length" and not tools_acc and not "".join(texts).strip():
             texts.clear()
             retry_kwargs = dict(kwargs)
-            retry_kwargs["max_tokens"] = min(int(kwargs.get("max_tokens") or 2048) * 4, 65536)
+            retry_kwargs["max_tokens"] = _raised_tokens(kwargs, request)
             await run_stream(retry_kwargs)
         if finish == "length" and tools_acc:
             if on_reset is not None:
@@ -351,13 +370,14 @@ class OpenAIEngine:
             texts.clear()
             tools_acc.clear()
             retry_kwargs = dict(kwargs)
-            retry_kwargs["max_tokens"] = min(int(kwargs.get("max_tokens") or 2048) * 4, 65536)
+            retry_kwargs["max_tokens"] = _raised_tokens(kwargs, request)
             await run_stream(retry_kwargs)
         rounds = 0
 # 续写只对"已有部分正文被截断"有意义：正文仍为空说明是思考打满，上面已重跑过
         while finish == "length" and not tools_acc and "".join(texts).strip() and rounds < 2:
             rounds += 1
             cont_kwargs = dict(kwargs)
+            cont_kwargs["max_tokens"] = _continued_tokens(kwargs, request, "".join(texts))
             cont_kwargs["messages"] = list(kwargs["messages"]) + [
                 {"role": "assistant", "content": "".join(texts)},
                 {"role": "user", "content": texts.t("engine_continue")},
@@ -413,10 +433,10 @@ class OpenAIEngine:
             try:
                 if streaming:
                     try:
-                        resp = await self._stream_chat(client, kwargs, on_delta, on_reset=on_reset, on_reasoning=on_reasoning)
+                        resp = await self._stream_chat(client, kwargs, on_delta, on_reset=on_reset, on_reasoning=on_reasoning, request=request)
                     except APIStatusError as e:
                         if (getattr(e, "status_code", 0) or 0) == 400 and kwargs.pop("stream_options", None):
-                            resp = await self._stream_chat(client, kwargs, on_delta, on_reasoning=on_reasoning)
+                            resp = await self._stream_chat(client, kwargs, on_delta, on_reasoning=on_reasoning, request=request)
                         else:
                             raise
                 else:
@@ -435,7 +455,7 @@ class OpenAIEngine:
                                     await result
                             except Exception:
                                 pass
-                        resp = await self._stream_chat(client, kwargs, on_delta, on_reset=on_reset, on_reasoning=on_reasoning)
+                        resp = await self._stream_chat(client, kwargs, on_delta, on_reset=on_reset, on_reasoning=on_reasoning, request=request)
                     else:
                         resp = await self._create_with_retry(client, kwargs)
                 else:
@@ -454,7 +474,7 @@ class OpenAIEngine:
             finish_reason = str(getattr(choice, "finish_reason", "") or "")
             if finish_reason == "length" and not tool_calls:
                 retry_kwargs = dict(kwargs)
-                retry_kwargs["max_tokens"] = min(int(kwargs.get("max_tokens") or 2048) * 4, 65536)
+                retry_kwargs["max_tokens"] = _raised_tokens(kwargs, request)
                 resp = await client.chat.completions.create(**retry_kwargs)
                 choice = resp.choices[0] if getattr(resp, "choices", None) else None
                 message = choice.message if choice else None

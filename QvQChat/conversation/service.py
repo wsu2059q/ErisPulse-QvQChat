@@ -19,6 +19,7 @@ from .policy import get_policy
 # 存储/上传常量本体已迁 repository.py / assembler.py（M6-4）；此处 re-export 保兼容
 from .repository import (  # noqa: F401 — 键名/key 工具/SEED 常量本体已迁 repository.py，此处 re-export 保兼容
     CONV_PREFIX, ROUTES_KEY, IDENTITY_MAP_KEY, CONV_INDEX_KEY, USER_SEEN_PREFIX, USER_SEEN_MAX,
+    session_write,
     DASHBOARD_PLATFORM, make_chat_key, parse_chat_key, strip_isolation, strip_account, account_of,
     SEED_BOT_PREFIXES, SEED_HEADER_PREFIXES, LOW_TOKEN_CONTENT_CHARS,
     SessionRepository,
@@ -137,6 +138,7 @@ class ConversationService:
         members = (await self._state(chat_key)).get("members")
         return members if isinstance(members, list) and members else ["*"]
 
+    @session_write
     async def set_members(self, chat_key: str, members: list) -> list[str]:
         cleaned: list[str] = []
         for item in members if isinstance(members, list) else []:
@@ -157,6 +159,7 @@ class ConversationService:
             return False
         return uid in members or f"{platform}:{uid}" in members
 
+    @session_write
     async def set_ui(self, chat_key: str, ui: dict) -> dict:
 
         state = await self._state(chat_key)
@@ -174,6 +177,7 @@ class ConversationService:
         style = state.get("group_style")
         return str(style.get("text") or "") if isinstance(style, dict) else ""
 
+    @session_write
     async def set_group_style(self, chat_key: str, text: str) -> None:
         state = await self._state(chat_key)
         state["group_style"] = {"text": str(text or "").strip()[:160], "ts": utils.now_ts()}
@@ -292,6 +296,7 @@ class ConversationService:
         facts = (await self._state(chat_key)).get("facts")
         return [str(f) for f in facts if f] if isinstance(facts, list) else []
 
+    @session_write
     async def append_facts(self, chat_key: str, facts: list) -> int:
         """入库 facts（去重、单条截 200 字符、上限 facts_max 保最新）。返回新增条数。"""
         cleaned_input = [str(f or "").strip() for f in facts or []]
@@ -322,6 +327,7 @@ class ConversationService:
         state = await self._state(chat_key)
         return int(state.get("turns") or 0) - int(state.get("compacted_at_turn") or 0)
 
+    @session_write
     async def mark_compacted(self, chat_key: str) -> None:
         state = await self._state(chat_key)
         state["compacted_at_turn"] = int(state.get("turns") or 0)
@@ -724,6 +730,7 @@ class ConversationService:
 # 群聊也持久化发言者 uid（缺失会导致历史消息无法归因）
         return sender_id or (cross_user_id if detail_type != "group" else "")
 
+    @session_write
     async def finalize(
         self,
         chat_key: str,

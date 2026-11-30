@@ -1,7 +1,7 @@
 """auto 三选判定（demote/interrupt/queue）+ 排队回执加固 + 会话策略（policy）测试。
 
 覆盖 4.6.4 批次的核心行为：
-- demote：旧任务转后台子智能体续跑（探针 + spawn），新消息立即处理，回执一条
+- demote：旧任务原地继续（不取消、不重起），新消息走并行支线（返回 "side"），回执一条
 - queue：完全静默入队（不再有排队播报二连发）
 - _announce_queued 输出加固：思考链混正文时只认 JSON line，绝不回发原文
 - listen_allowed：屏蔽/白名单早闸；apply_priority：会话优先级偏移
@@ -71,7 +71,7 @@ def test_json_line_garbage_returns_empty():
 # ---------- _handle_auto_decision：三选收尾 ----------
 
 
-async def test_demote_moves_task_to_background_and_replies_once():
+async def test_demote_keeps_task_running_and_answers_in_parallel():
     main = _bind_inbox(FakeMain())
     main.rt.pending = {}
     main.rt.waiting = {}
@@ -81,21 +81,16 @@ async def test_demote_moves_task_to_background_and_replies_once():
     ev = FakeChatEvent(text="帮我查下充值方式", group=False)
     proceed = await Main._handle_auto_decision(
         main, "onebot11:group:1", ev, [{"text": "查充值", "images": []}],
-        live, "demote", "角色在后台继续写，先回你这条～",
+        live, "demote", "手头的还在弄，先回你这条～",
     )
-    assert proceed is True and live.cancelled
+# 让路=并行：旧任务不取消，新消息走支线回合
+    assert proceed == "side" and not live.cancelled
 # 回执恰好一条（回执合一）
     assert len(ev.replies) == 1
-    assert "后台" in ev.replies[0][1]
-# 后台子智能体已 spawn：sub: 键 + 探针 running + 子会话收到任务文本
-    subs = [t for t in main.spawned]
-    assert subs, "demote 应该 spawn 后台续跑任务"
-    sub_keys = [k for k in main.sdk.storage._data if k.startswith("QvQChat:subjob:sub:onebot11:group:1:demote:")]
-    assert sub_keys, "应有 demote 探针落库"
-    probe = main.sdk.storage.get(sub_keys[0], {})
-    assert probe.get("status") == "running"
-    assert probe.get("parent_chat_key") == "onebot11:group:1"
-    await _drain(main)
+    assert "先回你这条" in ev.replies[0][1]
+# 不再转后台子智能体：没有 spawn、没有 demote 探针
+    assert not main.spawned
+    assert not [k for k in main.sdk.storage._data if ":demote:" in k]
 
 
 async def test_queue_decision_is_silent_and_enqueues():
@@ -137,28 +132,6 @@ async def test_demote_with_empty_line_falls_back_to_template():
     await Main._handle_auto_decision(main, "k", ev, [{"text": "在吗", "images": []}],
                                      live, "demote", "")
     assert len(ev.replies) == 1  # 模板回退仍是恰好一条
-
-
-async def test_demote_failure_does_not_block_new_message():
-    main = _bind_inbox(FakeMain())
-    main.rt.pending = {}
-    main.rt.waiting = {}
-    main.rt.interrupted_notes = {}
-
-    async def _boom(**kwargs):
-        raise RuntimeError("spawn failed")
-
-    import QvQChat.chat.inbox as inbox_mod
-    orig = inbox_mod.demote_to_background
-    inbox_mod.demote_to_background = _boom
-    try:
-        live = _Live()
-        ev = FakeChatEvent(text="新消息", group=False)
-        proceed = await Main._handle_auto_decision(main, "k", ev, [{"text": "新消息", "images": []}],
-                                                   live, "demote", "")
-        assert proceed is True and live.cancelled
-    finally:
-        inbox_mod.demote_to_background = orig
 
 
 # ---------- _announce_queued 输出加固（思考泄露根因） ----------

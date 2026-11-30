@@ -376,12 +376,16 @@ class DispatchGate:
                 if temperature is None:
                     temperature = getattr(self.config, "temperature", 0.7)
                 max_tokens = request.max_tokens or model.get("max_tokens") or getattr(self.config, "max_tokens", 2048)
+                budget = int(getattr(self.config, "max_output_tokens", 0) or 0)
+                if budget > 0 and (not max_tokens or max_tokens > budget):
+                    max_tokens = budget
                 scoped = ChatRequest(
                     messages=request.messages,
                     tools=request.tools,
                     model=model["model"],
                     temperature=temperature,
                     max_tokens=max_tokens,
+                    output_budget=budget,
                     reasoning_effort=str(getattr(request, "reasoning_effort", "") or ""),
                 )
                 self._provider_active[model["provider"]] = self._provider_active.get(model["provider"], 0) + 1

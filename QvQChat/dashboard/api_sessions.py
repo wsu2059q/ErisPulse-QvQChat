@@ -828,7 +828,7 @@ class SessionsApiMixin:
         chat_key = str((body or {}).get("chat_key") or "")
         if not chat_key:
             return ({"error": "chat_key required"}, 400)
-        updates = {k: body[k] for k in ("muted", "low_token", "priority", "session_budget", "full_access") if k in body}
+        updates = {k: body[k] for k in ("muted", "low_token", "priority", "session_budget", "turn_input_limit", "full_access") if k in body}
         policy = await set_policy(self.sdk, chat_key, **updates)
         if "full_access" in updates:
             await self.main.audit("session_full_access", {"chat_key": chat_key, "value": bool(policy.get("full_access"))})

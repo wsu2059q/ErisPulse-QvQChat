@@ -6,6 +6,8 @@ finalize/summary/facts）留在 service，存储面（KV 形状/索引/倒排/�
 """
 from __future__ import annotations
 
+import asyncio
+import functools
 import re as _re
 
 from .. import texts, utils
@@ -70,6 +72,46 @@ def account_of(chat_key: str) -> str:
     return tail.rsplit("@", 1)[1] if "@" in tail else ""
 
 
+class _TaskLock:
+    """可重入的协程锁：同一任务内嵌套获取不死锁，跨任务互斥。"""
+
+    __slots__ = ("_lock", "_owner", "_depth")
+
+    def __init__(self) -> None:
+        self._lock = asyncio.Lock()
+        self._owner: object | None = None
+        self._depth = 0
+
+    async def __aenter__(self) -> None:
+        task = asyncio.current_task()
+        if self._owner is not task:
+            await self._lock.acquire()
+            self._owner = task
+        self._depth += 1
+
+    async def __aexit__(self, *_exc) -> None:
+        self._depth -= 1
+        if self._depth == 0:
+            self._owner = None
+            self._lock.release()
+
+
+def session_write(fn):
+    """会话状态写入串行化：按首参 chat_key 持可重入锁，覆盖整个读-改-写。
+
+    同一会话可能同时有多个写入方（主线长任务 × 并行支线 × 旁听落库），
+    无锁的 aget→改→aset 会互相覆盖丢条目。仓库与服务层共用：服务层经
+    self.repository 取同一把锁，方法内再调仓库写入方法为同任务重入。
+    """
+    @functools.wraps(fn)
+    async def wrapper(self, *args, **kwargs):
+        key = args[0] if args else kwargs.get("chat_key")
+        holder = getattr(self, "repository", None)
+        async with (holder if holder is not None else self).write_lock(key):
+            return await fn(self, *args, **kwargs)
+    return wrapper
+
+
 class SessionRepository:
     """存储半区：_state/_save/索引/contexts/append/倒排/路由/身份迁移。"""
 
@@ -77,6 +119,17 @@ class SessionRepository:
         self.svc = svc
 # 启动后首次访问会话索引时做一次全量对账
         self._index_ready = False
+        self._write_locks: dict[str, _TaskLock] = {}
+
+    def write_lock(self, chat_key) -> _TaskLock:
+        key = str(chat_key or "")
+        lock = self._write_locks.get(key)
+        if lock is None:
+            if len(self._write_locks) > 1024:
+                for stale in [k for k, item in self._write_locks.items() if item._depth == 0]:
+                    self._write_locks.pop(stale, None)
+            lock = self._write_locks[key] = _TaskLock()
+        return lock
 
     @property
     def sdk(self):
@@ -264,11 +317,13 @@ class SessionRepository:
     async def get_contexts(self, chat_key: str) -> list:
         return list((await self._state(chat_key))["contexts"])
 
+    @session_write
     async def replace_contexts(self, chat_key: str, contexts: list) -> None:
         state = await self._state(chat_key)
         state["contexts"] = list(contexts)
         await self._save(chat_key, state)
 
+    @session_write
     async def seed_contexts(self, chat_key: str, seed: list) -> list:
         state = await self._state(chat_key)
         if state["contexts"]:
@@ -277,6 +332,7 @@ class SessionRepository:
         await self._save(chat_key, state)
         return list(seed)
 
+    @session_write
     async def append(self, chat_key: str, role: str, content, trace: list | None = None, rounds: list | None = None, meta: dict | None = None) -> None:
         state = await self._state(chat_key)
         entry: dict = {"role": role, "content": content, "ts": utils.now_ts()}
@@ -301,6 +357,7 @@ class SessionRepository:
         state["contexts"].append(entry)
         await self._save(chat_key, state)
 
+    @session_write
     async def append_user(self, chat_key: str, content, sender_id: str = "") -> None:
 
         state = await self._state(chat_key)
@@ -313,6 +370,7 @@ class SessionRepository:
         if sender_id:
             await self._user_seen_record(sender_id, chat_key, self.svc._text_of(content))
 
+    @session_write
     async def pop_last_exchange(self, chat_key: str) -> str:
         """F2 重新生成：弹出末尾的 assistant 与其前一条 user 消息，返回该 user 文本。
 
@@ -330,6 +388,7 @@ class SessionRepository:
         await self._save(chat_key, state)
         return text
 
+    @session_write
     async def pop_last_user_if(self, chat_key: str, text: str) -> bool:
         """末条上下文为内容匹配的 user 消息时弹出并保存（悬空恢复防重复；仅动末条）。
 
@@ -359,6 +418,7 @@ class SessionRepository:
         entry = {"chat_key": chat_key, "ts": utils.now_ts(), "head": utils.truncate(str(head or ""), 60)}
         await self.sdk.storage.aset(USER_SEEN_PREFIX + uid, ([entry] + rest)[:USER_SEEN_MAX])
 
+    @session_write
     async def reset(self, chat_key: str) -> None:
         state = await self._state(chat_key)
         state["contexts"] = []
@@ -405,6 +465,7 @@ class SessionRepository:
         await self.replace_contexts(chat_key, contexts[:index])
         return (True, text)
 
+    @session_write
     async def trim_overflow(self, chat_key: str, keep: int) -> list:
         state = await self._state(chat_key)
         contexts = state["contexts"]
@@ -416,6 +477,7 @@ class SessionRepository:
         return removed
 
 
+    @session_write
     async def set_persona(self, chat_key: str, persona_id: str | None) -> None:
         state = await self._state(chat_key)
         state["persona"] = persona_id
@@ -424,6 +486,7 @@ class SessionRepository:
     async def persona_of(self, chat_key: str) -> str | None:
         return (await self._state(chat_key))["persona"]
 
+    @session_write
     async def set_name(self, chat_key: str, name: str) -> str:
         """F2 会话手动改名（空串清除自定义名，回落显示规则）。"""
         state = await self._state(chat_key)
@@ -431,6 +494,7 @@ class SessionRepository:
         await self._save_no_touch(chat_key, state)
         return state["name"]
 
+    @session_write
     async def set_flags(self, chat_key: str, flags: dict | None = None, pinned: bool | None = None, archived: bool | None = None) -> None:
         """置会话标记。兼容旧签名（pinned/archived 关键字）；起支持任意布尔标记 dict
 （如 {"opening_sent": True}），供开场白防重等状态写入。"""
@@ -448,6 +512,7 @@ class SessionRepository:
         """读会话布尔标记（缺省 False），与 set_flags 的 dict 形态配对。"""
         return bool((await self._state(chat_key)).get(name))
 
+    @session_write
     async def set_trigger(self, chat_key: str, mode: str) -> None:
         """会话级触发规则覆盖（all 视为未覆盖，删除覆盖回退全局）。"""
         state = await self._state(chat_key)

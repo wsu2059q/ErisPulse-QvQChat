@@ -125,6 +125,8 @@ class QvQConfig(BaseConfig):
 
 # chat 组 31 字段，order 1..31 无重复（语义分块见前端 settings 小节标题；24-31 为 A2 交接的上下文工程/事实键）
     context_limit: int = field(default=30, metadata=_desc("context_limit", "每会话携带对话上下文条数上限", "chat", 1, "number"))
+    turn_input_token_limit: int = field(default=0, metadata=_desc("turn_input_token_limit", "单回合输入 token 上限（0 不限）：system+历史+本条消息合计估超后拒绝回答并提示；会话可单独覆盖（policy.turn_input_limit），管理员豁免", "chat", 101, "number"))
+    max_output_tokens: int = field(default=0, metadata=_desc("max_output_tokens", "单次回复输出上限（0 跟随人格/模型配置）：对所有请求强制钳制，人格或模型配了更大的值也以这里为准", "chat", 102, "number"))
     history_seed: int = field(default=20, metadata=_desc("history_seed", "冷启动时从会话收件箱回填的历史条数", "chat", 2, "number"))
     context_strategy: str = field(default="auto", metadata=_desc("context_strategy", "上下文压缩策略：auto 超限旧轮摘要为要点 / truncate 直接丢弃旧轮 / off 只做工具输出瘦身不压缩历史", "chat", 3, "select", ["auto", "truncate", "off"]))
     keep_ratio: float = field(default=0.25, metadata=_desc("keep_ratio", "压缩时保留最近对话的比例（0.1-0.5），其余轮次被摘要或丢弃", "chat", 4, "slider", minimum=0.1, maximum=0.5, step=0.05))
@@ -145,7 +147,7 @@ class QvQConfig(BaseConfig):
     split_min_length: int = field(default=120, metadata=_desc("split_min_length", "分段回复的最小触发长度（字符），低于此值单条发送", "chat", 32, "number"))
     split_delay: float = field(default=1.2, metadata=_desc("split_delay", "分段回复每段之间的间隔秒数", "chat", 33, "number"))
     tool_notice_mode: str = field(default="brief", metadata=_desc("tool_notice_mode", "平台侧长任务播报（对话风格）：off 静默 / first_last 首尾（只发开场一句与最终结论，中间阶段发言静默）/ brief 发送全部开场与阶段性发言（默认，不发工具明细）/ all 另加每轮工具明细", "chat", 43, "select", ["off", "first_last", "brief", "all"]))
-    interrupt_mode: str = field(default="auto", metadata=_desc("interrupt_mode", "任务运行中来新消息的处理：auto 由 AI 三选——中止（新消息纠正/取消任务）· 让路后台（旧任务转子智能体继续，新消息立即处理）· 排队（失败回退排队）/ queue 一律排队 / interrupt 一律中止", "chat", 44, "select", ["auto", "queue", "interrupt"]))
+    interrupt_mode: str = field(default="auto", metadata=_desc("interrupt_mode", "任务运行中来新消息的处理：auto 由 AI 三选——中止（新消息纠正/取消任务）· 并行（旧任务原地继续，新消息立即另起一条回复）· 排队（失败回退排队）/ queue 一律排队 / interrupt 一律中止", "chat", 44, "select", ["auto", "queue", "interrupt"]))
     interrupt_say_mode: str = field(default="persona", metadata=_desc("interrupt_say_mode", "任务让路时的用户回执：persona 用人格口吻说一句（判定模型顺手生成，如\"先回你这个，那个任务排着\"）/ plain 直白模板（不额外调用模型）/ off 静默处理不播报；排队消息只在第一条时回执一次", "chat", 45, "select", ["persona", "plain", "off"]))
     aggregate_window: float = field(default=5.0, metadata=_desc("aggregate_window", "消息聚合窗口（秒）：窗口内的多条消息合并为一次请求，0 关闭", "chat", 28, "number"))
     reply_merge_window: float = field(default=8.0, metadata=_desc("reply_merge_window", "回复合并窗口（秒）：刚回复过的会话先不开新回合，窗口内陆续到达的消息合并为一次后续回复，防短时多条逐条轰炸；0 关闭", "chat", 29, "number"))
@@ -289,6 +291,7 @@ class QvQConfig(BaseConfig):
     view_token: str = field(default="", metadata=_desc("view_token", "独立访问令牌，留空首次启动自动生成", "access", 1, secret=True))
 
     daily_token_limit: int = field(default=0, metadata=_desc("daily_token_limit", "单日模型 token 总量限额（0 不限），超出后非管理员对话被暂停，次日重置", "usage", 1, "number"))
+    session_budget_default: int = field(default=0, metadata=_desc("session_budget_default", "全局默认会话日限额（0 不限）：每个会话默认遵守；会话单独设置过 session_budget 则用其自己的（显式 0 = 该会话不限）", "usage", 2, "number"))
     usage_retention_days: int = field(default=14, metadata=_desc("usage_retention_days", "用量统计数据保留天数", "usage", 2, "number"))
     audit_limit: int = field(default=5000, metadata=_desc("audit_limit", "工具审计记录保留条数（面板按需分页加载，0 不限制）", "usage", 3, "number"))
     usage_flow_limit: int = field(default=500, metadata=_desc("usage_flow_limit", "单日逐条调用流水保留条数（超出丢最早；0 关闭流水），用量页明细数据源", "usage", 4, "number"))

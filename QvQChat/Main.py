@@ -306,6 +306,14 @@ class Main(InboxMixin, EventsMixin, UsageMixin, CliMixin, BaseModule):
             self.logger.debug(f"persona mirror migration failed: {e}")
         self.conversations = ConversationService(self)
         self.sessions = self.conversations
+        try:
+# 旧版策略键全量回写残留的 session_budget=0 删键（新三态语义：未设置=跟随全局默认）
+            from .conversation.policy import migrate_legacy_policy_defaults
+            migrated = await migrate_legacy_policy_defaults(self.sdk)
+            if migrated:
+                self.logger.info(f"policy migration: {migrated} sessions back to default session budget")
+        except Exception as e:
+            self.logger.debug(f"policy migration failed: {e}")
         self.memory = MemoryStore(self.sdk, self.cfg)
         from .conversation.knowledge import KnowledgeBase
         self.knowledge = KnowledgeBase(self.sdk, self.cfg)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import random
 import re
 import time
@@ -211,6 +212,12 @@ class Delivery:
         self._budget_start: dict[str, float] = {}
 # H3 硬打断：chat_key 集合，分段发送循环在段间检查并丢弃未发段
         self._interrupted: set[str] = set()
+# 真发送阶段标记：打断只在分段发送期间生效——生成期命中信号交给
+# live 冲突决策（queue/demote/interrupt，有回执有落库），否则活跃群里
+# 生成窗口内的任何新消息都会把已生成完的回复整条静默吞掉
+        self._sending_now: set[str] = set()
+# 回复发送阶段的会话级串行锁：长任务收尾与并行支线的两条回复同时发送时分段不交错
+        self._send_locks: dict[str, asyncio.Lock] = {}
 # H5 撤回：chat_key → 最近一次成功发送的 message_id 信息
         self._last_sent: dict[str, dict] = {}
 
@@ -549,6 +556,27 @@ class Delivery:
             return result
         return getattr(result, "message_id", None)
 
+    @contextlib.asynccontextmanager
+    async def _sending(self, chat_key: str):
+        """回复发送阶段：登记"发送中"并按会话串行化分段发送。
+
+        打断窗口从本条回复自己的首段开始——先清掉此前残留的打断标记，
+        保证每条回复至少发出首段（生成期/等待锁期间被打上的标记不作数）。
+        """
+        lock = self._send_locks.get(chat_key)
+        if lock is None:
+            if len(self._send_locks) > 1024:
+                for key in [k for k, item in self._send_locks.items() if not item.locked()]:
+                    self._send_locks.pop(key, None)
+            lock = self._send_locks[chat_key] = asyncio.Lock()
+        async with lock:
+            self._sending_now.add(chat_key)
+            try:
+                self._interrupted.discard(chat_key)
+                yield
+            finally:
+                self._sending_now.discard(chat_key)
+
     async def _send_split(self, event, reply: str, quote: bool = False,
                           allow_short_burst: bool = False) -> None:
         profile = self.profile_for(str(event.get_platform() or ""))
@@ -560,6 +588,11 @@ class Delivery:
         segments = await self._emit_deliver_hook(event, segments)
         queue = self._event_queue(event)
         chat_key = str((queue or {}).get("chat_key") or self._event_chat_key(event))
+        async with self._sending(chat_key):
+            await self._send_split_segments(event, segments, chat_key, queue=queue, quote=quote)
+
+    async def _send_split_segments(self, event, segments, chat_key: str,
+                                   queue: dict | None = None, quote: bool = False) -> None:
 # H3 响应预算：生成耗时吃掉预算时降级——延迟减半 → 归零 → 全部合并为一条发出
         left = self.budget_left(chat_key)
         if left is not None:
@@ -571,9 +604,13 @@ class Delivery:
         for index, (text, delay) in enumerate(segments):
             if delay > 0:
                 await self._sleep_interruptible(chat_key, delay)
-# H3 硬打断：未发送的段作废（已发出的照发），本轮到此为止
-            if self.take_interrupt(chat_key):
-                self.main.logger.info(f"reply interrupted, dropped {len(segments) - index} segment(s)")
+# H3 硬打断：未发送的段作废（已发出的照发），本轮到此为止；首段必发
+            if index and self.take_interrupt(chat_key):
+                dropped = "\n".join(t for t, _ in segments[index:])
+                self.main.logger.warning(
+                    f"reply interrupted, dropped {len(segments) - index} segment(s) "
+                    f"({len(dropped)} chars): {utils.truncate(dropped, 120)}"
+                )
                 break
             if await self._send_plain(event, text, quote=quote and index == 0):
                 continue
@@ -595,6 +632,16 @@ class Delivery:
         profile = self.profile_for(str(event.get_platform() or ""))
         queue = self._event_queue(event)
         chat_key = str((queue or {}).get("chat_key") or self._event_chat_key(event))
+        async with self._sending(chat_key):
+            await self._send_media_reply_parts(event, parts, chat_key, queue=queue,
+                                               quote=quote, allow_short_burst=allow_short_burst,
+                                               profile=profile)
+
+    async def _send_media_reply_parts(self, event, parts, chat_key: str,
+                                      queue: dict | None = None, quote: bool = False,
+                                      allow_short_burst: bool = False, profile=None) -> None:
+        if profile is None:
+            profile = self.profile_for(str(event.get_platform() or ""))
         left = self.budget_left(chat_key)
         first_text = True
         for kind, value in parts:
@@ -624,8 +671,8 @@ class Delivery:
             for index, (text, delay) in enumerate(segments):
                 if delay > 0:
                     await self._sleep_interruptible(chat_key, delay)
-                if self.take_interrupt(chat_key):
-                    self.main.logger.info("reply interrupted, dropped remaining media reply")
+                if index and self.take_interrupt(chat_key):
+                    self.main.logger.warning("reply interrupted, dropped remaining media reply")
                     return
                 if await self._send_plain(event, text, quote=quote and first_text):
                     first_text = False
