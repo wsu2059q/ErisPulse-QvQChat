@@ -26,9 +26,31 @@ def test_split_reply_empty_payload_and_limit():
     assert parts == [("sticker", "a"), ("sticker", "b")]
 
 
+def test_split_reply_content_with_parens():
+    """内容含颜文字括号时仍识别为标记，不退化成原文发出"""
+    assert media.split_reply("[语音:大雪快乐主人～愿这个冬天温暖如春喵(≧▽≦)]") == [
+        ("voice", "大雪快乐主人～愿这个冬天温暖如春喵(≧▽≦)"),
+    ]
+    assert media.split_reply("好耶[表情:得意的猫(2)]") == [("text", "好耶"), ("sticker", "得意的猫(2)")]
+    assert media.split_reply("[语音:今天也要加油哦（￣▽￣）]") == [("voice", "今天也要加油哦（￣▽￣）")]
+
+
+def test_split_reply_paren_delimited_marker_unchanged():
+    """圆括号定界的标记行为不变（内容不含圆括号）"""
+    assert media.split_reply("（语音：今天好累）") == [("voice", "今天好累")]
+
+
+def test_split_reply_does_not_swallow_across_markers():
+    """内容含方括号时不跨标记吞并"""
+    raw = "[语音:带[方括号]的内容]"
+    assert media.split_reply(raw) == [("text", raw)]
+    assert media.split_reply("[表情:a][表情:b(带括号)]") == [("sticker", "a"), ("sticker", "b(带括号)")]
+
+
 def test_strip_markers_keeps_voice_text():
     assert media.strip_markers("你好[表情:x]呀[语音:说句话]") == "你好呀说句话"
     assert media.strip_markers("你好[表情:x]呀[语音:说句话]", keep_voice=False) == "你好呀"
+    assert media.strip_markers("[语音:晚安(≧▽≦)]") == "晚安(≧▽≦)"
 
 
 # ---------- 供方发现 ----------

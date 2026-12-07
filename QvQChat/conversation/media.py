@@ -18,11 +18,23 @@ from .. import texts, utils
 # 标记词表：中英日别名统一收口，括号与冒号兼容全半角
 # 只认"括号 + 冒号 + 内容"的完整形态；裸标签 [表情]/[语音] 由 utils 的
 # 假媒体清扫处理，两者互不抢口径
+# 定界符与内容排除集配对：方括号定界时内容允许圆括号（颜文字 (≧▽≦) 常见），
+# 仅排除方括号防止跨标记；圆括号定界时内容排除圆括号，避免与颜文字混淆
+_MARKER_WORDS = r"表情包|表情|贴图|sticker|语音|声音|音声|voice|audio"
 _MARKER_RE = re.compile(
-    r"[\[［【（(]\s*(表情包|表情|贴图|sticker|语音|声音|音声|voice|audio)\s*[:：]\s*"
-    r"([^\[\]［］【】()（）\n]*?)\s*[\]］】)）]",
+    r"[\[［【]\s*(" + _MARKER_WORDS + r")\s*[:：]\s*([^\[\]［］【】\n]*?)\s*[\]］】]"
+    r"|[（(]\s*(" + _MARKER_WORDS + r")\s*[:：]\s*([^()（）\n]*?)\s*[)）]",
     re.IGNORECASE,
 )
+
+
+def _marker_parts(match: re.Match) -> tuple[str, str]:
+    """取标记的词与内容（方括号分支为 1/2 组，圆括号分支为 3/4 组）"""
+    word = match.group(1) or match.group(3) or ""
+    content = match.group(2) if match.group(4) is None else match.group(4)
+    return word, str(content or "").strip()
+
+
 _VOICE_WORDS = {"语音", "声音", "音声", "voice", "audio"}
 _KIND_STICKER = "sticker"
 _KIND_VOICE = "voice"
@@ -73,13 +85,13 @@ def split_reply(text: str, limit: int = 3) -> list[tuple[str, str]]:
         if chunk:
             parts.append(("text", chunk))
         cursor = match.end()
-        payload = match.group(2).strip()
+        word, payload = _marker_parts(match)
         if not payload:
             continue
         if used >= max(1, int(limit or 1)):
             continue
         used += 1
-        parts.append((_kind_of(match.group(1)), payload))
+        parts.append((_kind_of(word), payload))
     tail = raw[cursor:].strip()
     if tail:
         parts.append(("text", tail))
@@ -104,8 +116,9 @@ def strip_markers(text: str, keep_voice: bool = True) -> str:
     但绝不能把标记原样送到用户面前。
     """
     def _replace(match: re.Match) -> str:
-        if keep_voice and _kind_of(match.group(1)) == _KIND_VOICE:
-            return match.group(2).strip()
+        word, content = _marker_parts(match)
+        if keep_voice and _kind_of(word) == _KIND_VOICE:
+            return content
         return ""
 
     cleaned = _MARKER_RE.sub(_replace, str(text or ""))
