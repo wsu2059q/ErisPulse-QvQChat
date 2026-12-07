@@ -7068,6 +7068,7 @@ window.PageChat = {
       })(),
       attachments: [],
       sending: false,
+      streamKey: "",
       live: null,
       models: [],
       model: "",
@@ -7456,6 +7457,13 @@ window.PageChat = {
       this.markSeen(key);
       this.sideOpen = false; // 移动端抽屉选完即收
       QvQ.store.pendingChat = "";
+      if (this.streamKey && this.streamKey !== key) {
+// 上一个会话的流仍在后台跑：输入框与消息区回到本会话自己的状态，结果落库后重进可见
+        this.sending = false;
+        this.live = null;
+        this.streamKey = "";
+        this.stopTodoPoll();
+      }
       this.messages = [];
       this.total = 0;
       this.live = null;
@@ -7568,6 +7576,10 @@ window.PageChat = {
       if (u.completion_tokens != null) parts.push("out " + u.completion_tokens);
       if (u.total_tokens != null) parts.push("total " + u.total_tokens);
       return t("chat_model_meta") + (parts.length ? "\n" + parts.join(" / ") : "");
+    },
+    queueView() {
+      var key = this.activeKey;
+      return this.queue.filter(function (it) { return it.key === key; });
     },
     injectBrief(kinds) {
       // 行内注入徽标：本回合注入的上下文部件（kb/记忆/技能/场景…）
@@ -7974,6 +7986,7 @@ window.PageChat = {
         if (!d || d.status !== "running") return;
         self.live = d;
         self.sending = true;
+        self.streamKey = key;
         self.startTodoPoll();
         self.subscribe(key);
       });
@@ -7987,7 +8000,7 @@ window.PageChat = {
         if (!resp.ok || !resp.body) return;
         self.readStream(resp, function (evt, data) {
           if (evt === "snapshot") { self.live = data; return; }
-          self.applyEvent(evt, data);
+          self.applyEvent(evt, data, key);
         });
       });
     },
@@ -8001,7 +8014,8 @@ window.PageChat = {
       if (!box) return;
       this.atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
       // 无感加载：滚到顶部附近自动拉更早的消息
-      if (box.scrollTop < 60 && this.hasMore && !this.loadingMsgs) this.loadMore();
+      if (box.scrollTop < 60 && this.hasMore && !this.loadingMsgs
+          && box.scrollHeight > box.clientHeight + 120) this.loadMore();
     },
     onThreadClick(ev) {
       var btn = ev.target.closest ? ev.target.closest(".qvq-md-copy") : null;
@@ -8011,7 +8025,9 @@ window.PageChat = {
       if (code) QvQ.copy(code.innerText || "", this.copied);
     },
     copied() { this.toast = t("copied"); },
-    applyEvent(evt, data) {
+    applyEvent(evt, data, key) {
+// 流归属校验：切走后旧会话的增量不得写入当前会话的消息区
+      if (key && key !== this.activeKey) return;
       if (evt === "delta") {
         if (!this.live) this.live = { segments: [], status: "running" };
         if (!this.live.segments) this.live.segments = [];
@@ -8041,20 +8057,26 @@ window.PageChat = {
       } else if (evt === "reset") {
         if (this.live) this.live.segments = [];
       } else if (evt === "done") {
-        this.finishRun();
+        this.finishRun(key);
       } else if (evt === "error") {
         this.toast = (data && data.error) || "error";
-        this.finishRun();
+        this.finishRun(key);
       } else if (evt === "end") {
-        this.finishRun();
+        this.finishRun(key);
       }
     },
-    finishRun() {
+    finishRun(key) {
       var self = this;
+      key = key || self.activeKey;
+      if (key !== self.activeKey) {
+// 后台会话跑完：只撤销发送态，消息区不动（回到该会话时由 reattach / reload 取最新）
+        if (self.streamKey === key) { self.sending = false; self.streamKey = ""; }
+        return;
+      }
       if (!self.sending) return;
       self.sending = false;
       self.stopTodoPoll();
-      var key = self.activeKey;
+      self.streamKey = "";
       // 先取新消息、到手后再整体替换并撤 live：不出现「live 消失 → 空白 → 列表」的闪屏
       var url = "/api/qvq/session/messages?chat_key=" + encodeURIComponent(key) +
         "&limit=" + self.msgLimit;
@@ -8068,8 +8090,12 @@ window.PageChat = {
         self.loadSessions();
         self.loadTodos();
         self.loadHandover();
-        if (self.queue.length && key === self.activeKey) {
-          var next = self.queue.shift();
+        var idx = -1;
+        for (var qi = 0; qi < self.queue.length; qi++) {
+          if (self.queue[qi].key === key) { idx = qi; break; }
+        }
+        if (idx >= 0 && key === self.activeKey) {
+          var next = self.queue.splice(idx, 1)[0];
           self.sendText(next.text, next.atts);
         }
       }).catch(function () {
@@ -8117,7 +8143,7 @@ window.PageChat = {
       };
       if (!this.draft.trim() && !this.attachments.length) return;
       if (this.sending) {
-        this.queue.push({ text: this.draft.trim(), atts: this.attachments.slice() });
+        this.queue.push({ key: this.activeKey, text: this.draft.trim(), atts: this.attachments.slice() });
         this.draft = "";
         this.attachments = [];
         clearDraft();
@@ -8164,10 +8190,17 @@ window.PageChat = {
         self.sendText(text, atts);
       });
     },
-    removeQueued(i) { this.queue.splice(i, 1); },
+    removeQueued(i) {
+// i 是 queueView 的下标，映射回真实队列
+      var target = this.queueView[i];
+      var at = this.queue.indexOf(target);
+      if (at >= 0) this.queue.splice(at, 1);
+    },
     sendText(text, atts) {
       var self = this;
+      var streamKey = this.activeKey;
       this.sending = true;
+      this.streamKey = streamKey;
       this.live = { segments: [], status: "running" };
       this.$nextTick(this.autoGrow);
       this.messages.push({
@@ -8206,7 +8239,7 @@ window.PageChat = {
           self.toast = "HTTP " + resp.status;
           return;
         }
-        self.readStream(resp, function (evt, data) { self.applyEvent(evt, data); });
+        self.readStream(resp, function (evt, data) { self.applyEvent(evt, data, streamKey); });
       }).catch(function (e) {
         self.sending = false;
         self.live = null;
@@ -8215,7 +8248,7 @@ window.PageChat = {
     },
     stop() {
       var self = this;
-      api("/api/qvq/chat/cancel", "POST", { session: this.activeKey }).then(function () {
+      api("/api/qvq/chat/cancel", "POST", { session: this.streamKey || this.activeKey }).then(function () {
         self.toast = t("chat_cancelled");
       });
     },
@@ -8520,8 +8553,8 @@ window.PageChat = {
     '    </div>',
     '    <button v-if="!atBottom" type="button" class="chat-down" @click="scrollBottom">↓</button>',
     '    <footer class="chat-composer">',
-    '      <div class="chat-queue" v-if="queue.length">',
-    '        <div class="chat-queued" v-for="(it, i) in queue" :key="i">',
+    '      <div class="chat-queue" v-if="queueView.length">',
+    '        <div class="chat-queued" v-for="(it, i) in queueView" :key="i">',
     '          <span class="nm">{{ it.text || t("chat_pasted") }}</span>',
     '          <button type="button" @click="removeQueued(i)">×</button>',
     '        </div>',
@@ -8562,7 +8595,7 @@ window.PageChat = {
     '              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"',
     '                   stroke-linecap="round"><path d="M21.4 11.05l-9.19 9.19a5 5 0 01-7.07-7.07l8.49-8.49a3.5 3.5 0 114.95 4.95l-8.49 8.49a2 2 0 01-2.83-2.83l7.78-7.78"/></svg>',
     '            </label>',
-    '            <span class="chat-queue-n" v-if="queue.length">{{ queue.length }}</span>',
+    '            <span class="chat-queue-n" v-if="queueView.length">{{ queueView.length }}</span>',
     '          </div>',
     '          <div class="chat-input-side">',
     '            <span class="chat-enter-hint">Enter<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 10l-5 5 5 5M4 15h9a4 4 0 004-4V6"/></svg></span>',
@@ -12064,7 +12097,7 @@ window.PageSessions = {
   methods: {
     load() {
       var self = this;
-      var url = "/api/qvq/sessions?limit=200";
+      var url = "/api/qvq/sessions?limit=60";
       if (this.view === "archived") url += "&archived=1";
       if (this.q.trim()) url += "&q=" + encodeURIComponent(this.q.trim());
       this.start = 0;
@@ -12078,15 +12111,17 @@ window.PageSessions = {
     more() {
       if (this.rows.length >= this.total || this.loading) return;
       var self = this;
-      this.start += 200;
-      var url = "/api/qvq/sessions?limit=200&start=" + this.start;
+      this.loading = true;
+      this.start += 60;
+      var url = "/api/qvq/sessions?limit=60&start=" + this.start;
       if (this.view === "archived") url += "&archived=1";
       if (this.q.trim()) url += "&q=" + encodeURIComponent(this.q.trim());
       api(url).then(function (d) {
+        self.loading = false;
         var page = (d && d.sessions) || [];
         self.rows = self.rows.concat(page);
         self.$nextTick(self.watchSentinel);
-      });
+      }).catch(function () { self.loading = false; });
     },
     watchSentinel() {
       var self = this;
@@ -12322,6 +12357,11 @@ window.PageSessions = {
     '    </table>',
     '    </div>',
     '    <div v-if="!loading && !rows.length" class="qvq-empty">{{ t("sessions_empty") }}</div>',
+    '    <div class="sess-page-foot" v-if="rows.length">',
+    '      <span class="qvq-meta-line">{{ rows.length }} / {{ total }}</span>',
+    '      <button v-if="rows.length < total" type="button" class="prov-act" :disabled="loading" @click="more">',
+    '        {{ loading ? t("loading") : t("load_more") }}</button>',
+    '    </div>',
     '    <div class="scroll-sentinel" v-if="rows.length && rows.length < total"></div>',
     '  </template>',
     '  <template v-else>',

@@ -50,7 +50,7 @@ window.PageSessions = {
   methods: {
     load() {
       var self = this;
-      var url = "/api/qvq/sessions?limit=200";
+      var url = "/api/qvq/sessions?limit=60";
       if (this.view === "archived") url += "&archived=1";
       if (this.q.trim()) url += "&q=" + encodeURIComponent(this.q.trim());
       this.start = 0;
@@ -64,15 +64,17 @@ window.PageSessions = {
     more() {
       if (this.rows.length >= this.total || this.loading) return;
       var self = this;
-      this.start += 200;
-      var url = "/api/qvq/sessions?limit=200&start=" + this.start;
+      this.loading = true;
+      this.start += 60;
+      var url = "/api/qvq/sessions?limit=60&start=" + this.start;
       if (this.view === "archived") url += "&archived=1";
       if (this.q.trim()) url += "&q=" + encodeURIComponent(this.q.trim());
       api(url).then(function (d) {
+        self.loading = false;
         var page = (d && d.sessions) || [];
         self.rows = self.rows.concat(page);
         self.$nextTick(self.watchSentinel);
-      });
+      }).catch(function () { self.loading = false; });
     },
     watchSentinel() {
       var self = this;
@@ -308,6 +310,11 @@ window.PageSessions = {
     '    </table>',
     '    </div>',
     '    <div v-if="!loading && !rows.length" class="qvq-empty">{{ t("sessions_empty") }}</div>',
+    '    <div class="sess-page-foot" v-if="rows.length">',
+    '      <span class="qvq-meta-line">{{ rows.length }} / {{ total }}</span>',
+    '      <button v-if="rows.length < total" type="button" class="prov-act" :disabled="loading" @click="more">',
+    '        {{ loading ? t("loading") : t("load_more") }}</button>',
+    '    </div>',
     '    <div class="scroll-sentinel" v-if="rows.length && rows.length < total"></div>',
     '  </template>',
     '  <template v-else>',
