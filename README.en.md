@@ -80,7 +80,8 @@ The main command is `/qvq` (alias `/qvqchat`).
 
 ## Features
 
-- **Tool loop**: messaging, platform APIs, files, shell and Python execution, memory, knowledge base, scheduled tasks, personas. Multi-step work can be delegated to a sub-agent with an isolated session, including background execution with automatic reporting.
+- **Tool loop**: messaging, platform APIs, files, shell and Python execution, memory, knowledge base, scheduled tasks, personas. Multi-step work is delegated to a sub-agent with an isolated session; long tasks run in the background and report back automatically, with reports fed back into the original session.
+- **Limits**: a global daily cap, per-user daily quotas, per-session daily limits (with a global default), a per-turn input token cap and an output token cap; requests over the limit are rejected with a notice, and admins are exempt.
 - **Model pool**: any OpenAI-compatible endpoint, organized by provider, with failover, capability matching, vision delegation, cost estimation and usage records. Providers or individual models can be disabled temporarily.
 - **Context**: long sessions are compacted into summaries with fact extraction; manual compaction and rewind supported.
 - **Group chat**: trigger rules, wake prefixes, split replies, merged forwarding, quoted replies; personas bound per group or member.
@@ -88,16 +89,16 @@ The main command is `/qvq` (alias `/qvqchat`).
 - **Scheduled tasks**: created in natural language, four formats (cron / at / in / every), execution history available.
 - **Extensions**: any service declared by an ErisPulse module becomes a tool automatically.
 - **Multi-account**: several bot accounts on one platform with isolated sessions.
-- **Budget mode**: global switch favoring cheaper models and smaller input for high-traffic setups.
+- **Budget mode**: global switch favoring cheaper models and smaller input.
 
 ## Web console
 
-**[Live demo](https://qvqdemo.erisdev.com)** — the full console with mocked data, no install needed. Try "ping bilibili" in Chat to watch tool calls stream in, or "fetch GitHub trending" to spawn a background agent.
+Live demo (mocked data included): [qvqdemo.erisdev.com](https://qvqdemo.erisdev.com)
 
 <img src=".github/assets/chat.png" width="49%" alt="Chat" /> <img src=".github/assets/models.png" width="49%" alt="Models" />
 <img src=".github/assets/tools.png" width="49%" alt="Tools" /> <img src=".github/assets/audit.png" width="49%" alt="Audit" />
 
-Streaming replies with per-tool steps and the ability to stop a running task; sessions can be pinned, archived, renamed and shared read-only. Management pages cover model pool, personas, knowledge base, skills, tools, MCP, scheduled tasks, memory, sessions, audit and storage. OpenAI-compatible endpoints `GET /v1/models` and `POST /v1/chat/completions` (streaming included) are also available.
+The same panel serves desktop and mobile — chat, model pool, personas, knowledge base, skills, scheduled tasks, usage, audit, storage and more, 19 pages in total. OpenAI-compatible endpoints `GET /v1/models` and `POST /v1/chat/completions` (streaming included) are also available.
 
 ## Extending
 
