@@ -1764,7 +1764,7 @@ class InboxMixin(RecoveryMixin):
                         self._drain_waiting(chat_key)
                     return
                 reply = reply or texts.t("no_reply_content")
-                await self.sessions.finalize(chat_key, reply, trace=result.tool_trace, rounds=getattr(result, "rounds", None), usage=result.usage, model=getattr(result, "model", ""), user_id=sender_id)
+                await self.sessions.finalize(chat_key, reply, trace=result.tool_trace, rounds=getattr(result, "rounds", None), usage=result.usage, model=getattr(result, "model", ""), user_id=sender_id, inject=prepared.get("inject"))
                 try:
 # 隐私开关：listen_off 时回执事件也不出群
                     if not await self.sessions.get_flag(chat_key, "listen_off"):

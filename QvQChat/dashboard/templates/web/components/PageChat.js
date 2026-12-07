@@ -87,6 +87,9 @@ window.PageChat = {
       confirmKey: "",
       collapsed: {},
       cfgOpen: false,
+      personaPickOpen: false,
+      personaPickId: "",
+      personaPickBusy: false,
       sessUsage: null,
       cfgPol: { muted: false, low_token: false, priority: "normal", session_budget: 0 },
       cfgSet: { density: "", model: "", effort: "", trigger_mode: "", listen_off: false, manual: false, persona: "" },
@@ -544,6 +547,19 @@ window.PageChat = {
       if (u.total_tokens != null) parts.push("total " + u.total_tokens);
       return t("chat_model_meta") + (parts.length ? "\n" + parts.join(" / ") : "");
     },
+    injectBrief(kinds) {
+      // 行内注入徽标：本回合注入的上下文部件（kb/记忆/技能/场景…）
+      var label = { persona: "人格", roster: "群成员", kb: "知识", memory: "记忆", skill_list: "技能",
+                    scene: "场景", identity_note: "账户", inbox_note: "收件箱", capability: "能力",
+                    chat_rules: "守则", profile: "画像", skill_full: "技能全文", triggered: "触发", lore: "世界书" };
+      return (kinds || []).map(function (k) { return label[k] || k; }).join("·");
+    },
+    injectTip(kinds) {
+      var label = { persona: "人格", roster: "群成员", kb: "知识", memory: "记忆", skill_list: "技能清单",
+                    scene: "场景", identity_note: "账户", inbox_note: "收件箱", capability: "能力认知",
+                    chat_rules: "守则", profile: "用户画像", skill_full: "技能全文", triggered: "触发条目", lore: "世界书" };
+      return t("chat_inject_tip") + "\n" + (kinds || []).map(function (k) { return "· " + (label[k] || k); }).join("\n");
+    },
     metaBrief(meta) {
       // 行内 token 摘要：有进出明细直接显示 ↑输入 ↓输出（比 total 更有用——
       // total 是两者之和，悬浮可见完整三项）；旧数据只有 total 时退回 total
@@ -624,6 +640,28 @@ window.PageChat = {
     },
 
     /* ---- 会话设置抽屉：策略 / 密度模型触发 / 监听 / 成员 / 跨会话路由 / 人格 ---- */
+    openPersonaPick() {
+      var a = this.active || {};
+      this.personaPickId = String(a.persona || "");
+      this.personaPickOpen = true;
+    },
+    applyPersonaPick(save) {
+      var self = this;
+      var key = this.activeKey;
+      if (!key) { this.personaPickOpen = false; return; }
+      var pick = this.personaPickId;
+      if (!save) {
+        this.personaPickId = String((this.active && this.active.persona) || "");
+        this.personaPickOpen = false;
+        return;
+      }
+      this.personaPickBusy = true;
+      api("/api/qvq/personas/bind", "POST", { chat_key: key, persona: pick || null }).then(function () {
+        self.personaPickBusy = false;
+        self.personaPickOpen = false;
+        self.loadSessions();
+      });
+    },
     loadSessUsage() {
       var self = this;
       if (!this.activeKey) return;
@@ -1317,8 +1355,8 @@ window.PageChat = {
     '                size="small" filterable @update:value="open"/>',
     '      <div class="chat-head-tx">',
     '        <div class="chat-title">{{ activeName || t("nav_chat") }}',
-    '          <button v-if="activePersonaName" type="button" class="chat-persona-chip"',
-    '                  :title="t(\'chat_persona_binding\')" @click="QvQ.store.page = \'personas\'">🎭 {{ activePersonaName }}</button></div>',
+    '          <button type="button" class="chat-persona-chip"',
+    '            :title="t(\'chat_persona_binding\')">',
     '        <div class="chat-sub">{{ activeKey }}</div>',
     '      </div>',
     '      <div class="chat-head-ctl">',
@@ -1421,6 +1459,8 @@ window.PageChat = {
     '          </template>',
     '        </div>',
     '        <div class="msg-acts">',
+    '          <span v-if="m.meta && m.meta.inject && m.meta.inject.length" class="msg-inject"',
+    '                :title="injectTip(m.meta.inject)">╌ {{ injectBrief(m.meta.inject) }}</span>',
     '          <span v-if="m.meta && m.meta.model" class="msg-model"',
     '                :title="modelMetaTip(m)">{{ m.meta.model }}{{ metaBrief(m.meta) }}</span>',
     '          <button v-if="m.role === \'user\'" type="button" @click="startEdit(i)">{{ t("edit") }}</button>',
@@ -1627,6 +1667,15 @@ window.PageChat = {
     '      </template>',
     '    </n-drawer-content>',
     '  </n-drawer>',
+    '  <n-modal v-model:show="personaPickOpen" preset="card" class="qvq-modal-card" style="max-width:380px"',
+    '            :title="t(\'chat_persona_binding\')">',
+    '      <n-select v-model:value="personaPickId" :options="personaOptions" size="small" filterable/>',
+    '      <div style="margin-top:12px;display:flex;justify-content:flex-end;gap:8px">',
+    '        <n-button size="small" @click="applyPersonaPick(false)">{{ t("cancel") }}</n-button>',
+    '        <n-button size="small" type="primary" :loading="personaPickBusy" @click="applyPersonaPick(true)">',
+    '          {{ t("save") }}</n-button>',
+    '      </div>',
+    '  </n-modal>',
     '  <n-modal v-model:show="promptOpen" preset="card" class="qvq-modal-card" style="max-width:720px"',
     '           :title="t(\'prompt_preview\')" :bordered="false">',
     '    <div v-if="promptData && promptData.error" class="cf-error">{{ promptData.error }}</div>',

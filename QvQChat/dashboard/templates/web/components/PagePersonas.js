@@ -17,6 +17,11 @@ window.PagePersonas = {
       pv: null,
       bindings: {},
       sessionNames: {},
+      bindOpen: false,
+      bindPersona: null,
+      bindPickKey: "",
+      bindSessions: [],
+      bindBusy: false,
     };
   },
   mounted() {
@@ -66,6 +71,33 @@ window.PagePersonas = {
     openSession(key) {
       QvQ.store.pendingChat = key;
       QvQ.store.page = "chat";
+    },
+    unbind(key) {
+      var self = this;
+      api("/api/qvq/personas/bind", "POST", { chat_key: key, persona: null }).then(function () {
+        self.load();
+      });
+    },
+    openBindModal(p) {
+      var self = this;
+      this.bindPersona = p;
+      this.bindPickKey = "";
+      this.bindBusy = true;
+      this.bindOpen = true;
+      api("/api/qvq/sessions?limit=200").then(function (d) {
+        self.bindSessions = ((d && d.sessions) || []).map(function (x) {
+          return { label: (x.name || x.chat_key) + " · " + x.chat_key, value: x.chat_key };
+        });
+        self.bindBusy = false;
+      });
+    },
+    doBind() {
+      var self = this;
+      if (!this.bindPickKey || !this.bindPersona) return;
+      this.bindBusy = true;
+      api("/api/qvq/personas/bind", "POST", { chat_key: this.bindPickKey, persona: this.bindPersona.id })
+        .then(function () { return self.load(); })
+        .then(function () { self.bindBusy = false; self.bindOpen = false; });
     },
     chatWith(p) {
       // 试聊该人格：新建 dashboard 沙箱会话、命名并绑定，跳对话页
@@ -167,13 +199,16 @@ window.PagePersonas = {
     '      </header>',
     '      <div class="tool-desc">{{ (p.system || "").slice(0, 120) }}</div>',
     '      <div class="persona-binds" v-if="(bindGroups[p.id] || []).length">',
-    '        <button v-for="b in bindGroups[p.id]" :key="b.key" type="button" class="persona-bind"',
-    '                :title="b.key" @click.stop="openSession(b.key)">',
-    '          <i class="persona-bind-lv">{{ bindLevelLabel(b.level) }}</i>{{ b.label }}</button>',
+    '        <span v-for="b in bindGroups[p.id]" :key="b.key" class="persona-bind-wrap">',
+    '          <button type="button" class="persona-bind" :title="b.key" @click.stop="openSession(b.key)">',
+    '            <i class="persona-bind-lv">{{ bindLevelLabel(b.level) }}</i>{{ b.label }}</button>',
+    '          <button type="button" class="persona-bind-x" :title="t(\'cancel\')" @click.stop="unbind(b.key)">✕</button>',
+    '        </span>',
     '      </div>',
     '      <div class="qvq-meta-line" v-else style="margin:0 0 8px">{{ t("persona_unbound") }}</div>',
     '      <footer class="prov-foot">',
     '        <span class="prov-acts">',
+    '          <button type="button" class="prov-act" @click.stop="openBindModal(p)">{{ t("persona_add_bind") }}</button>',
     '          <button type="button" class="prov-act" @click.stop="chatWith(p)">{{ t("persona_chat") }}</button>',
     '          <button type="button" class="prov-act" @click.stop="openEdit(p)">{{ t("edit") }}</button>',
     '          <button type="button" class="prov-act danger" @click.stop="del(p)">{{ t("chat_delete") }}</button>',
@@ -182,6 +217,16 @@ window.PagePersonas = {
     '    </article>',
     '  </div>',
     '  <div v-if="!personas.length" class="qvq-empty">-</div>',
+    '  <n-modal v-model:show="bindOpen" preset="card" class="qvq-modal-card" style="max-width:420px"',
+    '            :title="bindPersona ? (t(\'persona_add_bind\') + \': \' + (bindPersona.name || bindPersona.id)) : t(\'persona_add_bind\')">',
+    '      <n-select v-model:value="bindPickKey" :options="bindSessions" size="small" filterable',
+    '                :placeholder="t(\'sess_members_hint\')" :loading="bindBusy"/>',
+    '      <div style="margin-top:12px;display:flex;justify-content:flex-end;gap:8px">',
+    '        <n-button size="small" @click="bindOpen = false">{{ t("cancel") }}</n-button>',
+    '        <n-button size="small" type="primary" :disabled="!bindPickKey" :loading="bindBusy" @click="doBind">',
+    '          {{ t("confirm_yes") }}</n-button>',
+    '      </div>',
+    '  </n-modal>',
     '  <n-drawer v-model:show="pvOpen" :width="440" placement="right">',
     '    <n-drawer-content :title="pv ? (pv.name || pv.id) : \'\'" closable>',
     '      <div class="prov-form" v-if="pv">',

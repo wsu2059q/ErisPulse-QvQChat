@@ -1502,6 +1502,7 @@ html[data-theme="light"] .qvq-bg-layer.qvq-bg-fallback {
 .prov-field.row { flex-direction: row; align-items: center; justify-content: space-between; }
 .prov-field label { font-size: 12.5px; color: var(--qvq-tx-s); }
 .prov-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+@media (max-width: 560px) { .prov-grid2 { grid-template-columns: 1fr; } }
 .prov-model-list {
   border: 1px solid var(--qvq-bd);
   border-radius: 10px;
@@ -2534,7 +2535,17 @@ body::-webkit-scrollbar,
   line-height: 14px;
   text-align: center;
 }
-.todo-panel { width: 280px; max-height: 340px; overflow: auto; }
+/* TODO 弹层：窄屏自适应 + 细滚动条（webkit 系与 Firefox 统一细样式） */
+.todo-panel {
+  width: min(280px, calc(100vw - 24px));
+  max-height: min(340px, 60vh);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--qvq-bd-h) transparent;
+}
+.todo-panel::-webkit-scrollbar { width: 5px; }
+.todo-panel::-webkit-scrollbar-thumb { background: var(--qvq-bd-h); border-radius: 3px; }
+.todo-panel::-webkit-scrollbar-track { background: transparent; }
 .todo-head { font-size: 12px; font-weight: 600; margin-bottom: 8px; }
 .todo-item {
   display: flex;
@@ -4306,3 +4317,33 @@ button.mcp-empty-cta:hover { color: var(--qvq-accent); border-color: var(--qvq-a
 .tool-param-row code { color: var(--qvq-accent); }
 .tool-param-req { color: var(--qvq-er); font-style: normal; font-size: 12px; }
 .tool-param-type { color: var(--qvq-tx-t); font-size: 11px; }
+
+/* ===== 移动端防横向溢出防线 =====
+长 token/URL/无空格串与表格外的固定宽度元素在窄屏会把页面撑出横向滚动；
+文本类统一可断行，媒体类限宽，n-drawer/n-modal 内容不允许横向溢出。 */
+html, body { overflow-x: hidden; }
+@media (max-width: 560px) {
+  .n-drawer { width: 100vw !important; max-width: 100vw !important; }
+  .n-drawer-body-content-wrapper { overflow-x: hidden; }
+}
+.n-drawer-body-content-wrapper, .prov-form, .qvq-modal-card { max-width: 100vw; overflow-x: hidden; }
+.n-drawer-body-content-wrapper pre,
+.n-drawer-body-content-wrapper code, .prov-form pre, .prov-form code,
+.qvq-modal-card pre, .qvq-modal-card code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.prov-form *, .qvq-modal-card * { min-width: 0; }
+.prov-form img, .qvq-modal-card img, .prov-form video { max-width: 100%; }
+
+/* 人格页绑定徽标的解绑按钮 */
+.persona-bind-wrap { display: inline-flex; align-items: center; gap: 2px; }
+.persona-bind-x {
+  border: none; background: transparent; color: var(--qvq-tx-m, #999);
+  cursor: pointer; font-size: 11px; padding: 2px 4px; border-radius: 4px;
+}
+.persona-bind-x:hover { color: var(--qvq-er, #e55); background: rgba(227, 85, 85, .12); }
+
+/* 全局细滚动条（webkit 系）：弹层/列表的原生滚动条在深色窄屏上过重 */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: var(--qvq-bd-h); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--qvq-tx-m, #777); }
+::-webkit-scrollbar-track { background: transparent; }
+* { scrollbar-width: thin; scrollbar-color: var(--qvq-bd-h) transparent; }

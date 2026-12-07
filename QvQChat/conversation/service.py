@@ -696,6 +696,7 @@ class ConversationService:
             "contexts": contexts,
             "user_msg": user_msg,
             "persona": persona,
+            "inject": list(dict.fromkeys(p.kind for p in parts if p.text)),
             "model": (model_info or {}).get("id", "") if isinstance(model_info, dict) else "",
             "first_contact": first_contact,
             "seeded": seeded_done,
@@ -744,10 +745,13 @@ class ConversationService:
         user_id: str = "",
         skip_append: bool = False,
         origin: str = "chat",
+        inject: list | None = None,
     ) -> str:
 
         if not skip_append:
             meta: dict = {}
+            if inject:
+                meta["inject"] = [str(k) for k in inject]
             if model:
                 meta["model"] = str(model)
             if isinstance(usage, dict) and usage:
