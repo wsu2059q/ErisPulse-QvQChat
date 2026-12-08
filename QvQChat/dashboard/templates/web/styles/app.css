@@ -2298,10 +2298,12 @@ body::-webkit-scrollbar,
 .chat-clip:hover { color: var(--qvq-accent); }
 .chat-ta {
   flex: 0 0 auto;
-  min-height: 24px;
+  box-sizing: border-box;
+  min-height: 26px;
   max-height: 200px;
-  height: 24px;
+  height: 26px;
   padding: 3px 0;
+  outline: none;
   border: 0;
   background: transparent;
   color: var(--qvq-tx);
@@ -2313,6 +2315,7 @@ body::-webkit-scrollbar,
   overflow-y: auto;
   scrollbar-width: none;
 }
+.chat-ta:focus, .chat-ta:focus-visible { outline: none; box-shadow: none; }
 .chat-ta::-webkit-scrollbar { display: none; }
 .chat-send {
   flex: 0 0 auto;
@@ -3732,7 +3735,7 @@ tr.audit-row:hover td { background: var(--qvq-accent-soft); }
 
 /* ---- 组件态统一：按下回弹 / 键盘焦点环 / chips 胶囊 / 卡片悬浮 ---- */
 .qvq-shell button:not(:disabled):active { transform: scale(0.98); }
-.qvq-shell :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+.qvq-shell :is(a, button, input, select, [tabindex]):focus-visible {
   outline: 2px solid var(--qvq-accent);
   outline-offset: 2px;
 }
