@@ -106,7 +106,10 @@ window.PageUsage = {
     },
     originColor(i) {
       var colors = ["var(--qvq-accent)", "var(--qvq-cat-1)", "var(--qvq-cat-2)", "var(--qvq-cat-3)", "var(--qvq-cat-4)", "var(--qvq-tx-t)"];
-      return colors[i % colors.length];
+      // 兼容数组下标 / 字符串键 / 意外传入对象：对象直接取模会抛
+      // "Cannot convert object to primitive value"（Vue 代理对象无原始值）
+      var idx = typeof i === "number" ? i : (typeof i === "string" ? i.length : 0);
+      return colors[idx % colors.length];
     },
     chartBars() {
       var days = this.days || [];

@@ -1919,7 +1919,16 @@ class InboxMixin(RecoveryMixin):
                     self.logger.debug(f"fake media strip failed: {e}")
 # 同回合去重：最终回复与最后一条已投递阶段发言规范化后相同 → 阶段发言已代表过它，
 # 不重复投递最终条（"阶段发言+最终回复"双胞胎）；会话历史与回执广播照常
-                duplicate_final = bool(relay_last()) and utils.collapse_spaces(reply) == relay_last()
+                marker_limit = 3
+                parts = (
+                    media_mod.split_reply(reply, limit=marker_limit)
+                    if bool(getattr(self.cfg, "media_markers", True))
+                    else [("text", reply)]
+                )
+                plain_reply = media_mod.text_of(parts)
+                duplicate_final = bool(relay_last()) and utils.collapse_spaces(
+                    plain_reply or reply
+                ) == relay_last()
 # 静默终局：模型自主跳过（[[不回复]]）或清理后为空 → 不发送、不写占位进上下文
 # （占位文案刷屏事故+污染历史；usage 照记）。空回复带模型名记 warning——
 # "配了新模型之后一直空回复"的排障起点
@@ -1935,19 +1944,17 @@ class InboxMixin(RecoveryMixin):
                     if not side:
                         self._drain_waiting(chat_key)
                     return
-                reply = reply or texts.t("no_reply_content")
-# 落库与实发一致：回复里的内联媒体标记会被投递层换成真实媒体，
-# 上下文里保留标记原文会让"AI 记得的"和"用户看到的"分叉；这里按投递层
-# 同一口径拍平（媒体内容剥除，语音降级文本保留），面板显示的即用户收到的
-                if bool(getattr(self.cfg, "media_markers", True)):
-                    reply = media_mod.text_of(media_mod.split_reply(reply, limit=3)) or texts.t("no_reply_content")
-                await self.sessions.finalize(chat_key, reply, trace=result.tool_trace, rounds=getattr(result, "rounds", None), usage=result.usage, model=getattr(result, "model", ""), user_id=sender_id, inject=prepared.get("inject"))
+# 落库与实发统一：原文（含通用媒体标记）既投递也落库——发送层换真实媒体，
+# 历史/面板按同一份通用标记渲染成"已解析"的媒体条目。把 reply 拍平再投递
+# 会让标记到不了发送层，表情/语音永远发不出去
+                stored_reply = reply
+                await self.sessions.finalize(chat_key, stored_reply, trace=result.tool_trace, rounds=getattr(result, "rounds", None), usage=result.usage, model=getattr(result, "model", ""), user_id=sender_id, inject=prepared.get("inject"))
                 try:
 # 隐私开关：listen_off 时回执事件也不出群
                     if not await self.sessions.get_flag(chat_key, "listen_off"):
                         self._emit_bg(
                             "qvq.replied",
-                            {"chat_key": chat_key, "reply": reply, "tools": len(result.tool_trace)},
+                            {"chat_key": chat_key, "reply": stored_reply, "tools": len(result.tool_trace)},
                         )
                 except Exception as e:
                     self.logger.debug(f"emit qvq.replied failed: {e}")
@@ -2257,6 +2264,19 @@ class InboxMixin(RecoveryMixin):
             except Exception as e:
                 self.logger.debug(f"fake media strip failed: {e}")
             if not text:
+                return
+# 阶段发言同样按内联媒体标记投递：模型在工具循环里写 [表情:…]/[语音:…] 时，
+# 走媒体发送链换成真实媒体；此前直接 _send_plain，标记原样出现在消息里
+            try:
+                if bool(getattr(self.cfg, "media_markers", True)):
+                    parts = media_mod.split_reply(text, limit=3)
+                    if media_mod.has_media(parts):
+                        await self.delivery._send_media_reply(event, parts)
+                        speech_sent = True
+                        last_speech = utils.collapse_spaces(media_mod.text_of(parts))
+                        return
+            except Exception as e:
+                self.logger.warning(f"intermediate media speech send failed: {e}")
                 return
 # 同回合去重：规范化后与上一条已投递阶段发言相同 → 跳过（模型每轮工具重试
 # 都复述同一句话时，brief 档会连发 N 遍）

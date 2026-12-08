@@ -6,11 +6,26 @@ function esc(s) {
 }
 
 function mdInline(s) {
-  return esc(s)
+  return mediaTagHtml(esc(s))
     .replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
     .replace(/\*([^*]+)\*/g, "<i>$1</i>")
     .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+}
+
+// 通用媒体标记 [表情:…]/[语音:…]（含英文别名）：面板渲染成"已解析"的内联标签，
+// 不按原文展示——投递层会把它换成真实媒体，历史里保留的仍是同一份通用标记
+function mediaTagHtml(s) {
+  return String(s == null ? "" : s).replace(
+    /[\[［【]\s*(表情包|表情|贴图|sticker|语音|声音|音声|voice|audio)\s*[:：]\s*([^\[\]［］【】\n]*?)\s*[\]］】]/gi,
+    function (m, word, val) {
+      var kind = /语音|声音|音声|voice|audio/i.test(word) ? "voice" : "sticker";
+      var icon = kind === "voice" ? "🔊" : "🖼";
+      var label = kind === "voice" ? "语音" : "表情";
+      return '<span class="qvq-media-tag" data-kind="' + kind + '">' + icon + " " +
+        esc(label) + (val ? "：" + val : "") + "</span>";
+    }
+  );
 }
 
 function mdRender(text, streamFix) {

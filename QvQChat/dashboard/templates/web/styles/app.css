@@ -2027,6 +2027,21 @@ body::-webkit-scrollbar,
 .msg.assistant .msg-body { background: transparent; padding-left: 2px; border-bottom-left-radius: 5px; }
 .msg-text > :first-child { margin-top: 0; }
 .msg-text > :last-child { margin-bottom: 0; }
+/* 通用媒体标记（[表情:…]/[语音:…]）的"已解析"内联标签 */
+.qvq-media-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  margin: 0 2px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--qvq-tx-s);
+  background: var(--qvq-surface-2, rgba(127, 127, 127, 0.12));
+  border: 1px solid var(--qvq-line, rgba(127, 127, 127, 0.18));
+  vertical-align: baseline;
+}
 /* ---- markdown 正文排版（assistant 文档式回复的层级感）---- */
 .msg-text h1, .msg-text h2, .msg-text h3, .msg-text h4, .msg-text h5, .msg-text h6 {
   margin: 14px 0 6px;

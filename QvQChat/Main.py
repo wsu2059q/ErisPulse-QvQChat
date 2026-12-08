@@ -874,6 +874,12 @@ class Main(InboxMixin, EventsMixin, UsageMixin, CliMixin, BaseModule):
             reply = utils.strip_output_tag(result.text.strip())[0]
             reply = utils.strip_stray_tags(reply)
             reply = utils.strip_fake_media_prefix(utils.strip_fake_media_claims(reply)) or texts.t("no_reply_content")
+# 定时任务/主动发言/RPC 没有投递事件可用：内联媒体标记在这里落成文字
+# （语音保留内容、表情省略），绝不把 [表情:…] 原样发进报告
+            if bool(getattr(self.cfg, "media_markers", True)):
+                from .conversation import media as _media
+
+                reply = _media.strip_markers(reply)
 # 系统级硬头（不依赖 AI 自觉）：后台任务终态来源行拼在转告正文最前——
 # 落库与实发同形，AI 下轮与用户看到的结构一致
             if notice:
