@@ -346,6 +346,11 @@ class Main(InboxMixin, EventsMixin, UsageMixin, CliMixin, BaseModule):
         self._register_dashboard()
         self._register_home_entry()
         self.eco.start()
+        try:
+# 读取各模块的 qvq_media 显式声明（供方参数名 / 产物键与兜底约定不同时以此为准）
+            await self.delivery.media.refresh()
+        except Exception as e:
+            self.logger.debug(f"media provider refresh failed: {e}")
         self.spawn(self._startup())
         return True
 

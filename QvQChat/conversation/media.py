@@ -318,7 +318,14 @@ class MediaRouter:
         provider = self.providers().get(kind)
         target = self._target_of(event)
         text_value = str(payload or "").strip()
-        if provider is None or target is None or not text_value:
+        if provider is None:
+            self.main.logger.warning(
+                f"media marker [{kind}] not delivered: no provider "
+                f"(available={sorted(self.providers())})"
+            )
+            return False
+        if target is None or not text_value:
+            self.main.logger.warning(f"media marker [{kind}] not delivered: missing target or payload")
             return False
         if not self._allowed(provider, event):
             return False
@@ -355,4 +362,8 @@ class MediaRouter:
         for path in paths:
             if await self._send_file(event, kind, path, target):
                 delivered += 1
+        if not delivered:
+            self.main.logger.warning(
+                f"media marker [{kind}] not delivered: adapter send failed for {len(paths)} file(s)"
+            )
         return delivered > 0
