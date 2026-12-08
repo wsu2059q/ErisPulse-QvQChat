@@ -16,6 +16,11 @@ window.PageConfig = {
       confirmOpen: false,
       dangerKeys: [],
       loading: true,
+      resetMode: "reset",
+      resetPicked: {},
+      resetOpen: false,
+      resetBusy: false,
+      resetHint: "",
     };
   },
   mounted() {
@@ -43,6 +48,38 @@ window.PageConfig = {
     }
   },
   computed: {
+    resetOptions() {
+      // 每项 id 对应后端一个数据域（config = 全部设置恢复默认）
+      return [
+        { id: "sessions", label: t("reset_o_sessions") },
+        { id: "memories", label: t("reset_o_memories") },
+        { id: "profiles", label: t("reset_o_profiles") },
+        { id: "personas", label: t("reset_o_personas") },
+        { id: "knowledge", label: t("reset_o_knowledge") },
+        { id: "audit", label: t("reset_o_audit") },
+        { id: "usage", label: t("reset_o_usage") },
+        { id: "tasks", label: t("reset_o_tasks") },
+        { id: "participation", label: t("reset_o_participation") },
+        { id: "shares", label: t("reset_o_shares") },
+        { id: "trash", label: t("reset_o_trash") },
+        { id: "recall", label: t("reset_o_recall") },
+        { id: "pending", label: t("reset_o_pending") },
+        { id: "models", label: t("reset_o_models") },
+        { id: "mcp", label: t("reset_o_mcp") },
+        { id: "docs", label: t("reset_o_docs") },
+        { id: "settings", label: t("reset_o_settings") },
+        { id: "config", label: t("reset_o_config") },
+      ];
+    },
+    resetScopes() {
+      // 两种模式：重置所选 / 保留所选（其余全部重置）
+      var picked = this.resetPicked || {};
+      var all = this.resetOptions.map(function (o) { return o.id; });
+      if (this.resetMode === "keep") {
+        return all.filter(function (id) { return !picked[id]; });
+      }
+      return all.filter(function (id) { return !!picked[id]; });
+    },
     openapiUrl() {
       return (location.origin || "http://localhost:8080") + "/v1/chat/completions";
     },
@@ -98,11 +135,34 @@ window.PageConfig = {
       var items = Array.isArray(this.groups) ? this.groups.slice() : [];
       if (items.length) {
         items.push({ id: "backup", label: t("nav_backup"), fields: [], dirty: false });
+        items.push({ id: "reset", label: t("reset_title"), fields: [], dirty: false });
       }
       return items;
     },
   },
   methods: {
+    toggleReset(id) {
+      this.resetPicked = Object.assign({}, this.resetPicked, { [id]: !this.resetPicked[id] });
+    },
+    resetRun() {
+      var self = this;
+      var scopes = this.resetScopes.slice();
+      if (!scopes.length) {
+        this.resetHint = t("reset_none");
+        return;
+      }
+      this.resetBusy = true;
+      api("/api/qvq/reset", "POST", { scopes: scopes }).then(function (r) {
+        self.resetBusy = false;
+        self.resetOpen = false;
+        if (!r || r.error) { self.resetHint = (r && r.error) || "error"; return; }
+        self.resetHint = t("reset_done").replace("{n}", String(r.removed || 0));
+        self.resetPicked = {};
+      }).catch(function (e) {
+        self.resetBusy = false;
+        self.resetHint = String(e);
+      });
+    },
     copyOpenapi() {
       var self = this;
       navigator.clipboard.writeText(this.openapiUrl).then(function () {
@@ -331,6 +391,43 @@ window.PageConfig = {
     '        <h2 class="doc-sec-title"><span>{{ t("nav_backup") }}</span></h2>',
     '        <backup-panel/>',
     '      </section>',
+    '      <section id="doc-reset" class="doc-sec cfg-backup" v-show="!q.trim()">',
+    '        <h2 class="doc-sec-title"><span>{{ t("reset_title") }}</span></h2>',
+    '        <div class="reset-card">',
+    '          <div class="qvq-meta-line">{{ t("reset_hint") }}</div>',
+    '          <div class="reset-mode">',
+    '            <button type="button" class="prov-act" :class="{ on: resetMode === \'reset\' }"',
+    '                    @click="resetMode = \'reset\'">{{ t("reset_mode_reset") }}</button>',
+    '            <button type="button" class="prov-act" :class="{ on: resetMode === \'keep\' }"',
+    '                    @click="resetMode = \'keep\'">{{ t("reset_mode_keep") }}</button>',
+    '          </div>',
+    '          <div class="reset-grid">',
+    '            <label v-for="o in resetOptions" :key="o.id" class="reset-item"',
+    '                   :class="{ on: resetPicked[o.id] }">',
+    '              <input type="checkbox" :checked="!!resetPicked[o.id]" @change="toggleReset(o.id)"/>',
+    '              <span>{{ o.label }}</span>',
+    '            </label>',
+    '          </div>',
+    '          <div class="reset-foot">',
+    '            <span class="qvq-meta-line">{{ t("reset_selected").replace("{n}", String(resetScopes.length)) }}</span>',
+    '            <button type="button" class="prov-act danger" :disabled="resetBusy || !resetScopes.length"',
+    '                    @click="resetOpen = true">{{ t("reset_run") }}</button>',
+    '          </div>',
+    '          <div class="qvq-cfg-saved" v-if="resetHint">{{ resetHint }}</div>',
+    '        </div>',
+    '      </section>',
+    '      <n-modal v-model:show="resetOpen" preset="card" class="qvq-modal-card" style="max-width:420px"',
+    '               :title="t(\'reset_run\')">',
+    '        <div class="qvq-meta-line">{{ t("reset_confirm") }}</div>',
+    '        <div class="reset-confirm-list">',
+    '          <span v-for="id in resetScopes" :key="id" class="reset-confirm-chip">',
+    '            {{ (resetOptions.filter(function (o) { return o.id === id; })[0] || {}).label || id }}</span>',
+    '        </div>',
+    '        <div style="margin-top:12px;display:flex;justify-content:flex-end;gap:8px">',
+    '          <n-button size="small" @click="resetOpen = false">{{ t("cancel") }}</n-button>',
+    '          <n-button size="small" type="error" :loading="resetBusy" @click="resetRun">{{ t("confirm_yes") }}</n-button>',
+    '        </div>',
+    '      </n-modal>',
     '      <section id="doc-openapi" class="doc-sec cfg-backup" v-show="!q.trim()">',
     '        <h2 class="doc-sec-title"><span>{{ t("openapi_title") }}</span></h2>',
     '        <div class="openapi-card">',

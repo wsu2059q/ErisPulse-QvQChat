@@ -777,6 +777,56 @@ class StorageApiMixin:
                 continue
         return count
 
+    async def reset_all(self, request):
+        """统一重置：按域清空业务数据，可选把配置恢复出厂默认。
+
+        body: {"scopes": ["models","memories",...], "config": bool}
+        scopes 取自 STORAGE_DOMAINS 的域 id；config=true 时把 QvQChat 配置写回
+        字段默认值（view_token / admins 保留，避免把操作者锁在门外）。
+        """
+        body = await request.json() or {}
+        scopes = [str(x) for x in (body.get("scopes") or []) if isinstance(x, str)]
+        reset_config = bool(body.get("config")) or "config" in scopes
+        known = {d for d, _, _ in STORAGE_DOMAINS}
+        scopes = [d for d in scopes if d in known]
+        removed = 0
+        freed = 0
+        for domain in scopes:
+            keys = await self._domain_keys(domain)
+            if not keys:
+                continue
+            try:
+                values = await self.sdk.storage.aget_multi(keys)
+                for value in values.values():
+                    freed += _kv_size(value)
+                await self.sdk.storage.adelete_multi(keys)
+                removed += len(keys)
+            except Exception:
+                continue
+        config_keys: list[str] = []
+        if reset_config:
+            from ..Config import QvQConfig
+
+            preserved = {"view_token", "admins"}
+            defaults = QvQConfig()
+            for key, value in vars(defaults).items():
+                if key in preserved:
+                    continue
+                try:
+                    self.sdk.config.setConfig(f"QvQChat.{key}", value)
+                    config_keys.append(key)
+                except Exception:
+                    continue
+# 重置后缓存与索引需要重建，面板读到的是新状态
+        if scopes or config_keys:
+            try:
+                await self._refresh_model_catalog()
+            except Exception:
+                pass
+        await self.main.audit("reset_all", {"scopes": scopes, "config": bool(config_keys), "removed": removed})
+        return {"ok": True, "scopes": scopes, "removed": removed, "freed": freed,
+                "config_keys": config_keys}
+
     async def storage_slim(self, request):
         """瘦身：压缩历史消息体积，但保留对话正文。
 

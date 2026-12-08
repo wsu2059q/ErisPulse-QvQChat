@@ -19,6 +19,7 @@ from pathlib import Path
 from .. import texts, utils
 from ..agent.tools import ToolContext
 from ..conversation import handover
+from ..conversation import media as media_mod
 from ..conversation.policy import apply_priority, get_policy, listen_allowed, session_limit_of, turn_input_limit_of
 from ..conversation.service import DASHBOARD_PLATFORM, make_chat_key, parse_chat_key, strip_isolation
 from ..dashboard.live import bind as live_bind
@@ -768,6 +769,7 @@ class InboxMixin(RecoveryMixin):
         )
         identity = mid or f"{fp}@{ts}"
         key = f"{account}:{identity}"
+        fp_key = f"fp:{account}:{fp}"
         claims = self.rt.msg_claims
         if len(claims) > 256:
 # 值是纯 float 时间戳（见下方写入），不是元组——下标访问会在容量清理时
@@ -777,7 +779,14 @@ class InboxMixin(RecoveryMixin):
         seen = claims.get(key)
         if seen and now - seen < DUP_DELIVERY_WINDOW:
             return False
+# 文本指纹层：平台重推未确认消息时可能换 message_id，按"同账户同内容"再兜一层——
+# 私聊里同一人 60 秒内重发完全相同的文本几乎必然是重投而非真发言
+        fp_seen = claims.get(fp_key)
+        if fp_seen and now - fp_seen < DUP_DELIVERY_WINDOW:
+            claims[key] = now
+            return False
         claims[key] = now
+        claims[fp_key] = now
         return True
 
     async def _record_lurker_message(self, event, chat_key: str, text: str) -> None:
@@ -1329,6 +1338,21 @@ class InboxMixin(RecoveryMixin):
                     value = None
             if value and str(value) == sender:
                 return True
+        try:
+            from ..utils import resolve_account_name
+
+            me = str(event.get_self_account_id() or "")
+            if me and resolve_account_name(adapter, sender) == me:
+                return True
+            bots = adapter.list_bots(event.get_platform() or "") or {}
+            per = bots.get(event.get_platform() or "", bots) if isinstance(bots, dict) else {}
+            if isinstance(per, dict) and sender in {str(k) for k in per}:
+                return True
+            bot_ids = getattr(adapter, "_bot_ids", None)
+            if isinstance(bot_ids, dict) and sender in {str(v) for v in bot_ids.values()}:
+                return True
+        except Exception:
+            pass
         return False
 
     @staticmethod
@@ -1764,6 +1788,11 @@ class InboxMixin(RecoveryMixin):
                         self._drain_waiting(chat_key)
                     return
                 reply = reply or texts.t("no_reply_content")
+# 落库与实发一致：回复里的内联媒体标记会被投递层换成真实媒体，
+# 上下文里保留标记原文会让"AI 记得的"和"用户看到的"分叉；这里按投递层
+# 同一口径拍平（媒体内容剥除，语音降级文本保留），面板显示的即用户收到的
+                if bool(getattr(self.cfg, "media_markers", True)):
+                    reply = media_mod.text_of(media_mod.split_reply(reply, limit=3)) or texts.t("no_reply_content")
                 await self.sessions.finalize(chat_key, reply, trace=result.tool_trace, rounds=getattr(result, "rounds", None), usage=result.usage, model=getattr(result, "model", ""), user_id=sender_id, inject=prepared.get("inject"))
                 try:
 # 隐私开关：listen_off 时回执事件也不出群

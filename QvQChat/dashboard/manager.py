@@ -222,6 +222,7 @@ class DashboardManager(SessionsApiMixin, ConfigApiMixin, OpsApiMixin, StorageApi
             ("GET", "/api/qvq/storage/entry", self.storage_entry),
             ("POST", "/api/qvq/storage/delete", self.storage_delete),
             ("POST", "/api/qvq/storage/cleanup", self.storage_cleanup),
+            ("POST", "/api/qvq/reset", self.reset_all),
             ("POST", "/api/qvq/storage/slim", self.storage_slim),
             ("GET", "/api/qvq/plugin_settings", self.plugin_settings_get),
             ("POST", "/api/qvq/plugin_settings/save", self.plugin_settings_save),
