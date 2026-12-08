@@ -334,15 +334,39 @@ class MediaRouter:
         if provider.mode == "send":
             if target["account"]:
                 kwargs["account"] = target["account"]
+# 结构化回执约定：标记调用时模块回 {"ok": bool, "message": str}，
+# 失败能立刻告警（旧模块不认这个 kwarg 会走 TypeError 裁剪，回落字符串约定）
+            kwargs["media_marker"] = True
             result = await self._call(provider, kwargs)
             if result is _FAILED:
                 return False
-# 约定：显式声明的 send 模式建议回 {"ok": bool}；旧模块字符串返回值按成功处理
-            if isinstance(result, dict) and result.get("ok") is False:
-                return False
+            if isinstance(result, dict):
+                if result.get("ok") is False:
+                    self.main.logger.warning(
+                        f"media marker [{kind}] not delivered: "
+                        f"{provider.module}.{provider.service}: "
+                        f"{result.get('message') or result.get('error') or result}"
+                    )
+                    return False
+                return True
+# 旧模块只回字符串（成功/失败都可能）：照旧按成功处理，但把内容留在 debug 里
+            self.main.logger.debug(
+                f"media provider {provider.module}.{provider.service} -> {str(result)[:160]!r}"
+            )
             return True
         data = await self._call(provider, kwargs)
-        if not isinstance(data, dict) or data.get("ok") is False:
+        if not isinstance(data, dict):
+            self.main.logger.warning(
+                f"media marker [{kind}] not delivered: "
+                f"{provider.module}.{provider.service} returned {str(data)[:160]!r}"
+            )
+            return False
+        if data.get("ok") is False:
+            self.main.logger.warning(
+                f"media marker [{kind}] not delivered: "
+                f"{provider.module}.{provider.service}: "
+                f"{data.get('error') or data.get('message') or data}"
+            )
             return False
         paths: list[str] = []
         for key in provider.path_keys:
@@ -356,6 +380,10 @@ class MediaRouter:
             if paths:
                 break
         if not paths:
+            self.main.logger.warning(
+                f"media marker [{kind}] not delivered: "
+                f"{provider.module}.{provider.service} returned no file path"
+            )
             return False
 # 多段合成产物按序发出；只要有一段送出就算成功（避免再补一条重复文字的语音）
         delivered = 0

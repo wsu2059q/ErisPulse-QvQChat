@@ -37,6 +37,9 @@ class EcosystemBridge:
         self.sdk = main.sdk
         self.registry = main.registry
         self._refresh_task: asyncio.Task | None = None
+# 刷新串行化：启动预热 / module.load 防抖 / 面板手动刷新可能同时在跑，
+# 并发 refresh 会各自 unregister + 重建，第二遍把已注册工具顶成 eco_xxx_2
+        self._refresh_lock = asyncio.Lock()
         self.info: dict = {"modules": 0, "tools": 0, "updated": 0.0}
         self._schemas: dict[str, dict] = {}
         self._access: dict[str, dict[str, str]] = {}
@@ -70,6 +73,11 @@ class EcosystemBridge:
             self.main.logger.warning(f"ecosystem bridge refresh failed: {e}")
 
     async def refresh(self) -> dict:
+        """串行化刷新入口：并发的刷新请求排队执行，工具不会注册两遍。"""
+        async with self._refresh_lock:
+            return await self._refresh_locked()
+
+    async def _refresh_locked(self) -> dict:
         try:
             catalog = self.sdk.module.services() or {}
         except Exception as e:

@@ -154,7 +154,8 @@ class ToolSelector:
         except Exception as e:
             logger = getattr(getattr(self.runner, "pool", None), "sdk", None)
             try:
-                logger.logger.debug(f"tool select failed, fail-open: {e}")
+# TimeoutError 的 str 为空：带上类型名，日志里才看得出是超时还是真的报错
+                logger.logger.debug(f"tool select failed, fail-open: {type(e).__name__}: {e}")
             except Exception:
                 pass
             return schemas

@@ -186,3 +186,16 @@ def test_delivery_text_only_unchanged():
     asyncio.run(main.delivery.deliver_reply(event, "普通回复", [], origin="chat"))
     assert [content for _, content in event.replies] == ["普通回复"]
     assert main.sdk.module.calls == []
+
+
+def test_send_mode_structured_receipt_failure_is_not_success():
+    """标记投递的结构化回执：ok=False 必须判失败（旧模块字符串仍按成功）"""
+    main = FakeMain(catalog={"QvQMemes": [{"name": "send_sticker"}]})
+    main.sdk.adapter.add("onebot11", FakeSendChain(("Text", "Image", "Voice")),
+                         sends=("Text", "Image", "Voice"))
+    main.sdk.module.handlers[("QvQMemes", "send_sticker")] = lambda **_: {
+        "ok": False, "message": "库为空",
+    }
+    router = media.MediaRouter(main)
+    event = FakeChatEvent(user_id="u1")
+    assert asyncio.run(router.send(event, "sticker", "cat")) is False
