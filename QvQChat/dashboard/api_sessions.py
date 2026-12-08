@@ -615,13 +615,26 @@ class SessionsApiMixin:
             start_i = 0
             window = contexts
         for message in window:
-            if isinstance(message, dict) and isinstance(message.get("content"), list):
-                images = [p for p in message["content"] if isinstance(p, dict) and p.get("type") == "image_url"]
-                if images:
-                    message["atts"] = [
-                        {"isImage": True, "name": "image", "data": (p.get("image_url") or {}).get("url", "")}
-                        for p in images
-                    ]
+            if not (isinstance(message, dict) and isinstance(message.get("content"), list)):
+                continue
+# 多模态内容拍平：文本并入 content，图片转 atts。原样下发数组时前端按字符串渲染，
+# 整段 data URL 会铺满消息区
+            texts: list[str] = []
+            images: list[dict] = []
+            for part in message["content"]:
+                if not isinstance(part, dict):
+                    continue
+                if part.get("type") == "text":
+                    texts.append(str(part.get("text") or ""))
+                elif part.get("type") == "image_url":
+                    images.append({
+                        "isImage": True,
+                        "name": "image",
+                        "data": (part.get("image_url") or {}).get("url", ""),
+                    })
+            message["content"] = "\n".join(t for t in texts if t)
+            if images:
+                message["atts"] = images
         return {"chat_key": chat_key, "summary": await self.main.sessions.summary_of(chat_key) if start_i == 0 else "",
                 "messages": window, "total": total, "start": start_i}
 

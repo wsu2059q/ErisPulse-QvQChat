@@ -870,6 +870,7 @@ class DashboardManager(SessionsApiMixin, ConfigApiMixin, OpsApiMixin, StorageApi
             task = _asyncio.create_task(run())
             run_live.task = task
             try:
+                yield ": connected\n\n"
                 yield f"event: meta\ndata: {_json.dumps({'session': session}, ensure_ascii=False)}\n\n"
                 while True:
                     try:

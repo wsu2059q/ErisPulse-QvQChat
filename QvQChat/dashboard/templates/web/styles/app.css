@@ -2259,18 +2259,18 @@ body::-webkit-scrollbar,
   line-height: 16px;
   cursor: pointer;
 }
-/* 输入胶囊（参考 builder）：ta 上、工具行下（附件左 / Enter 提示+发送右），一体大圆角 */
+/* 输入胶囊：ta 在上、工具行在下（附件左 / Enter 提示+发送右） */
 .chat-input {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 10px 10px 8px 14px;
+  padding: 9px 9px 7px 12px;
   border: 1px solid var(--qvq-bd);
-  border-radius: 18px;
+  border-radius: 14px;
   background: var(--qvq-bg-s);
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
-.chat-input:focus-within { border-color: var(--qvq-accent); box-shadow: 0 0 0 3px var(--qvq-accent-soft); }
+.chat-input:focus-within { border-color: var(--qvq-accent); box-shadow: 0 0 0 2px var(--qvq-accent-soft); }
 .chat-input-foot { display: flex; align-items: center; gap: 8px; }
 .chat-input-tools { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; }
 .chat-enter-hint {
@@ -2297,17 +2297,17 @@ body::-webkit-scrollbar,
 .chat-clip svg { width: 17px; height: 17px; }
 .chat-clip:hover { color: var(--qvq-accent); }
 .chat-ta {
-  flex: 1 1 auto;
-  min-height: 26px;
+  flex: 0 0 auto;
+  min-height: 24px;
   max-height: 200px;
-  height: 26px;
-  padding: 5px 0;
+  height: 24px;
+  padding: 3px 0;
   border: 0;
   background: transparent;
   color: var(--qvq-tx);
   font: inherit;
-  font-size: 13.5px;
-  line-height: 16px;
+  font-size: 14px;
+  line-height: 20px;
   resize: none;
   outline: none;
   overflow-y: auto;
@@ -2319,10 +2319,10 @@ body::-webkit-scrollbar,
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--qvq-accent);
   color: #08121a;
   cursor: pointer;
@@ -4347,3 +4347,9 @@ html, body { overflow-x: hidden; }
 ::-webkit-scrollbar-thumb:hover { background: var(--qvq-tx-m, #777); }
 ::-webkit-scrollbar-track { background: transparent; }
 * { scrollbar-width: thin; scrollbar-color: var(--qvq-bd-h) transparent; }
+
+/* 输入区窄屏：边距与圆角再收一档 */
+@media (max-width: 640px) {
+  .chat-composer { padding: 8px 8px 10px; }
+  .chat-input { padding: 8px 8px 6px 10px; border-radius: 12px; }
+}

@@ -47,6 +47,8 @@ window.PageChat = {
       attachments: [],
       sending: false,
       streamKey: "",
+      lastSseTs: 0,
+      livePollTimer: null,
       live: null,
       models: [],
       model: "",
@@ -441,6 +443,7 @@ window.PageChat = {
         this.live = null;
         this.streamKey = "";
         this.stopTodoPoll();
+        this.stopLivePoll();
       }
       this.messages = [];
       this.total = 0;
@@ -1006,6 +1009,7 @@ window.PageChat = {
     applyEvent(evt, data, key) {
 // 流归属校验：切走后旧会话的增量不得写入当前会话的消息区
       if (key && key !== this.activeKey) return;
+      this.lastSseTs = Date.now();
       if (evt === "delta") {
         if (!this.live) this.live = { segments: [], status: "running" };
         if (!this.live.segments) this.live.segments = [];
@@ -1043,6 +1047,31 @@ window.PageChat = {
         this.finishRun(key);
       }
     },
+    startLivePoll() {
+// 反向代理可能缓冲 SSE：发送期间定期取快照，SSE 静默时用它刷新阶段过程
+      var self = this;
+      this.stopLivePoll();
+      this.lastSseTs = Date.now();
+      var key = this.activeKey;
+      this.livePollTimer = setInterval(function () {
+        if (!self.sending || self.activeKey !== key) return;
+        if (Date.now() - self.lastSseTs < 2500) return;
+        api("/api/qvq/chat/live?session=" + encodeURIComponent(key)).then(function (d) {
+          if (!d || d.status !== "running" || self.activeKey !== key) return;
+          if (!self.live) self.live = { segments: [], status: "running" };
+          if (Array.isArray(d.segments)) self.live.segments = d.segments;
+          self.live.reasoning = d.reasoning || self.live.reasoning;
+          if (d.text) self.live.text = d.text;
+          if (self.atBottom) self.$nextTick(self.scrollBottom);
+        }).catch(function () { /* 单次失败忽略 */ });
+      }, 1500);
+    },
+    stopLivePoll() {
+      if (this.livePollTimer) {
+        clearInterval(this.livePollTimer);
+        this.livePollTimer = null;
+      }
+    },
     finishRun(key) {
       var self = this;
       key = key || self.activeKey;
@@ -1054,7 +1083,7 @@ window.PageChat = {
       if (!self.sending) return;
       self.sending = false;
       self.stopTodoPoll();
-      self.streamKey = "";
+      self.stopLivePoll();
       // 先取新消息、到手后再整体替换并撤 live：不出现「live 消失 → 空白 → 列表」的闪屏
       var url = "/api/qvq/session/messages?chat_key=" + encodeURIComponent(key) +
         "&limit=" + self.msgLimit;
@@ -1188,6 +1217,7 @@ window.PageChat = {
       });
       this.$nextTick(this.scrollBottom);
       this.startTodoPoll();
+      this.startLivePoll();
       var payload = {
         session: this.activeKey || "dashboard:private:web",
         text: text,
