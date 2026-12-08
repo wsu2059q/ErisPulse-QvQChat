@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import os
 import time
 
 from ErisPulse import sdk
@@ -220,8 +222,23 @@ class Main(InboxMixin, EventsMixin, UsageMixin, CliMixin, BaseModule):
 
     ConfigClass = QvQConfig
     I18nClass = QvQI18n
+# 进程内单例：框架的 module.load() 没有并发锁，启动时多个适配器/依赖通知会同时
+# load 同一模块；on_load 结束前实例尚未写入 _loaded_modules，后来者会再构造一份
+# 并重复注册路由/消息处理器（首页多个入口、同一条消息被多个实例各答一遍）。
+# 单例 + 装载锁保证并发 load 落到同一个实例，后到的 on_load 直接复用。
+    _singleton: "Main | None" = None
+    _load_lock: asyncio.Lock | None = None
+
+    def __new__(cls, *args, **kwargs):
+        if cls._singleton is not None:
+            return cls._singleton
+        instance = super().__new__(cls)
+        cls._singleton = instance
+        return instance
 
     def __init__(self):
+        if getattr(self, "_constructed", False):
+            return
         self.sdk = sdk
         self.logger = sdk.logger.get_child("QvQChat")
         self.started_at = time.time()  # 运行时长（状态卡）
@@ -240,6 +257,7 @@ class Main(InboxMixin, EventsMixin, UsageMixin, CliMixin, BaseModule):
         self.scheduler = None
         self.dashboard = None
         self.participation = None
+        self._constructed = True
 
     @property
     def takeover(self) -> dict:
@@ -285,6 +303,14 @@ class Main(InboxMixin, EventsMixin, UsageMixin, CliMixin, BaseModule):
         return ModuleMeta(**info)
 
     async def on_load(self, event) -> bool:
+        """装载入口：并发/重复 load 串行化，保证只初始化一次。"""
+        lock = type(self)._load_lock
+        if lock is None:
+            lock = type(self)._load_lock = asyncio.Lock()
+        async with lock:
+            return await self._on_load_locked(event)
+
+    async def _on_load_locked(self, event) -> bool:
 # 框架可能对同一模块重复触发加载（多适配器就绪/热重载）：已完成初始化则直接返回，
 # 否则路由重复注册、根页入口与面板 view 会随调用次数累积
         if self.sessions is not None:
@@ -368,9 +394,15 @@ class Main(InboxMixin, EventsMixin, UsageMixin, CliMixin, BaseModule):
         except Exception as e:
             self.logger.debug(f"media provider refresh failed: {e}")
         self.spawn(self._startup())
+# 单实例确认线：同一进程只应出现一次；多行不同 pid = 起了多个容器/进程
+        self.logger.info(f"QvQChat initialized (pid={os.getpid()})")
         return True
 
     async def on_unload(self, event) -> bool:
+# 卸载后允许重新装配：清掉单例，下一次模块加载构造新实例
+        cls = type(self)
+        if cls._singleton is self:
+            cls._singleton = None
         try:
             await self.mcp.close_all()
         except Exception as e:

@@ -32,6 +32,12 @@ function api(path, method, body) {
       }
       return data;
     });
+  }).catch(function (err) {
+    if (timer) clearTimeout(timer);
+    // 超时中断（后端卡顿/存储死锁时常见）：返回带 __timeout 的空结果，
+    // 不再把 AbortError 抛成未捕获的 promise；调用方可按 __timeout 提示重试
+    if (err && err.name === "AbortError") return { __http: 0, __timeout: true };
+    throw err;
   });
 }
 
