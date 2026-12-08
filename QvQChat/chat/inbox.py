@@ -230,6 +230,44 @@ def _dup_recent(chat_key: str, sender_id: str, text: str, window: float = 2.0) -
     return False
 
 
+_BOTS_CACHE: dict[tuple, tuple] = {}
+
+
+def _cached_platform_bots(sdk, platform: str) -> set[str]:
+    """平台在册 bot 键集合（60 秒缓存）：适配器枚举可能走网络，不能每条消息都问。"""
+    now = time.time()
+    key = (id(sdk), str(platform or ""))
+    hit = _BOTS_CACHE.get(key)
+# 值里带 sdk 强引用并按 is 校验：只用 id() 做键，对象回收后 id 会被复用，
+# 上一个 sdk 的 bot 集合会张冠李戴（测试里表现为某条消息被误判成自己发的）
+    if hit and hit[1] is sdk and now - hit[0] < 60:
+        return hit[2]
+    ids: set[str] = set()
+    started = time.perf_counter()
+    try:
+        bots = sdk.adapter.list_bots(platform) or {}
+        per = bots.get(platform, bots) if isinstance(bots, dict) else {}
+        if isinstance(per, dict):
+            ids = {str(k) for k in per}
+    except Exception as e:
+        ids = set()
+        try:
+            sdk.logger.debug(f"list_bots({platform}) failed: {e}")
+        except Exception:
+            pass
+# 适配器枚举可能走网络：单次超过 50ms 就留痕，方便定位"每条消息都慢"的来源
+    cost = (time.perf_counter() - started) * 1000
+    if cost >= 50:
+        try:
+            sdk.logger.debug(f"list_bots({platform}) took {cost:.0f}ms bots={len(ids)}")
+        except Exception:
+            pass
+    if len(_BOTS_CACHE) > 64:
+        _BOTS_CACHE.clear()
+    _BOTS_CACHE[key] = (now, sdk, ids)
+    return ids
+
+
 def _account_suffix_for(cfg, sdk, event) -> str:
     """单适配器多账户隔离：键追加 @账户 后缀。
 
@@ -242,9 +280,7 @@ def _account_suffix_for(cfg, sdk, event) -> str:
     platform = ""
     try:
         platform = str(event.get_platform() or "")
-        bots = sdk.adapter.list_bots(platform) or {}
-        per_platform = bots.get(platform, bots) if isinstance(bots, dict) else {}
-        if not isinstance(per_platform, dict) or len(per_platform) < 2:
+        if len(_cached_platform_bots(sdk, platform)) < 2:
             return ""
 # 账户身份取稳定值：get_self_user_id()（机器人的固定用户 id）优先——
 # get_self_account_id() 返回的是框架配置的账户名（如 "Amer"），同一机器人
@@ -725,6 +761,19 @@ class InboxMixin(RecoveryMixin):
                 return True
         return False
 
+    def _platform_bots(self, platform: str) -> set[str]:
+        """平台在册 bot 键集合（60 秒缓存）：适配器枚举可能走网络，不能每条消息都问。"""
+        cache = getattr(self, "_bots_cache", None)
+        if cache is None:
+            cache = self._bots_cache = {}
+        now = time.time()
+        hit = cache.get(platform)
+        if hit and now - hit[0] < 60:
+            return hit[1]
+        ids = _cached_platform_bots(self.sdk, platform)
+        cache[platform] = (now, ids)
+        return ids
+
     def _is_sibling_bot(self, event, sender_id: str) -> bool:
         """发话者是否同后端的其它 bot 账户（平台在册账户且不是本事件自己的账户）。
 
@@ -739,11 +788,51 @@ class InboxMixin(RecoveryMixin):
             if sender == me:
                 return False
             platform = str(event.get_platform() or "")
-            bots = self.sdk.adapter.list_bots(platform) or {}
-            per = bots.get(platform, bots) if isinstance(bots, dict) else {}
-            return isinstance(per, dict) and sender in {str(k) for k in per}
+            return sender in self._platform_bots(platform)
         except Exception:
             return False
+
+    def _slow_log(self, key: str, message: str, interval: float = 15.0) -> None:
+        """慢路径告警限频：同一 key 在 interval 秒内只 warning 一次，其余降 debug。
+
+        真机排查需要知道时间花在哪，但每一条都 warning 会把日志刷满。
+        """
+        now = time.time()
+        cache = getattr(self, "_slow_log_at", None)
+        if cache is None:
+            cache = self._slow_log_at = {}
+        if now - float(cache.get(key, 0.0) or 0.0) >= interval:
+            cache[key] = now
+            if len(cache) > 256:
+                self._slow_log_at = {k: v for k, v in cache.items() if now - v < interval}
+            self.logger.warning(message)
+        else:
+            self.logger.debug(message)
+
+    def _emit_bg(self, name: str, payload: dict) -> None:
+        """生命周期事件后台投递：订阅方耗时与异常都不进入本条消息的处理时延。
+
+        广播用于旁听/观测（qvq.observe / qvq.message / qvq.replied 等），
+        订阅方可能跑 AI 判定（数秒级）——同步等待会让每条消息排队。
+        """
+        async def _run() -> None:
+            started = time.perf_counter()
+            try:
+                await self.sdk.lifecycle.emit(name, payload)
+            except Exception as e:
+                self.logger.debug(f"lifecycle emit {name} failed: {e}")
+                return
+            cost = (time.perf_counter() - started) * 1000
+            if cost >= 250:
+                self._slow_log(
+                    f"emit:{name}",
+                    f"lifecycle emit {name} took {cost:.0f}ms (subscribers slow)",
+                )
+
+        try:
+            self.spawn(_run())
+        except Exception as e:
+            self.logger.debug(f"lifecycle emit {name} spawn failed: {e}")
 
     def _dup_delivery_gate(self, event, text: str) -> bool:
         """同账户重复投递去重：适配器重试/回声会把同一条消息再投一次。
@@ -778,12 +867,19 @@ class InboxMixin(RecoveryMixin):
             self.rt.msg_claims = claims
         seen = claims.get(key)
         if seen and now - seen < DUP_DELIVERY_WINDOW:
+            self.logger.debug(
+                f"duplicate delivery dropped (id) account={account} identity={identity} "
+                f"text={str(text or '')[:30]!r}"
+            )
             return False
 # 文本指纹层：平台重推未确认消息时可能换 message_id，按"同账户同内容"再兜一层——
 # 私聊里同一人 60 秒内重发完全相同的文本几乎必然是重投而非真发言
         fp_seen = claims.get(fp_key)
         if fp_seen and now - fp_seen < DUP_DELIVERY_WINDOW:
             claims[key] = now
+            self.logger.debug(
+                f"duplicate delivery dropped (fp) account={account} fp={fp!r} age={now - fp_seen:.1f}s"
+            )
             return False
         claims[key] = now
         claims[fp_key] = now
@@ -845,7 +941,40 @@ class InboxMixin(RecoveryMixin):
         )
         return texts.t("scene_user_mutes", items=items)
 
+    def _log_on_message_stages(self, chat_key: str, started: float, stages: list) -> None:
+        """消息处理阶段耗时：debug 全量明细，总耗时超 2s 时 warning 带拆分（同会话限频）。
+
+        真机上的"handler 很慢"只能看到总时长，拆开每个 await 才知道卡在存储、
+        参与决策还是限额判定。
+        """
+        try:
+            total = (time.perf_counter() - started) * 1000
+            if total < 200:
+                return
+            parts = []
+            last = started
+            for name, at in stages:
+                parts.append(f"{name}={(at - last) * 1000:.0f}")
+                last = at
+            rest = (time.perf_counter() - last) * 1000
+            if rest >= 5:
+                parts.append(f"rest={rest:.0f}")
+            line = f"on_message {chat_key or '-'} total={total:.0f}ms " + " ".join(parts)
+            if total >= 2000:
+                self._slow_log(f"on_message:{chat_key}", line)
+            else:
+                self.logger.debug(line)
+        except Exception:
+            pass
+
     async def _on_message(self, event) -> None:
+        started = time.perf_counter()
+        stages: list[tuple[str, float]] = []
+        chat_key = ""
+
+        def mark(name: str) -> None:
+            stages.append((name, time.perf_counter()))
+
         try:
             if event.get("replayed"):
                 return
@@ -871,35 +1000,41 @@ class InboxMixin(RecoveryMixin):
             routed = await self.sessions.resolve_route(chat_key)
             if routed:
                 chat_key = routed
+            mark("route")
 # mute/白名单早闸：屏蔽会话与白名单外会话整条消息丢弃（回复+旁听都不做）。
 # 放在路由解析之后：策略键跟随的是最终会话键；命令消息已在更早的 _is_command_message
 # 让路（/qvq unmute 仍可用），走到这里的不会是命令
             if not await listen_allowed(self.cfg, self.sdk, chat_key):
                 self.logger.debug(f"listen blocked by policy ({chat_key})")
                 return
+            mark("listen")
 # 用户级屏蔽：被 AI/管理员屏蔽的用户整条丢弃——不旁听、不进 observe、不触发、不进历史。
 # 管理员永不被屏蔽；命令消息已在更早的 _is_command_message 让路
             if await self._sender_muted(chat_key, event):
                 self.logger.debug(f"sender muted by user-mute ({chat_key})")
                 return
+            mark("mute")
 # H3 硬打断：本会话还有未发完的分段时，新消息命中强信号 → 丢弃剩余段
             try:
                 await self._maybe_interrupt(event, chat_key, text)
             except Exception as e:
                 self.logger.debug(f"interrupt check failed: {e}")
+            mark("interrupt")
 #  扩展点 A：qvq.observe 旁听通道——命令过滤后、触发判定前广播纯数据载荷
 # （含未触发回复的消息，插件借此观察全部群聊；异常吞掉不打断主流程）
 # 跨账户同消息仲裁：多账户部署同一条群消息只允许一个账户接手（@ 优先）
             if not self._dup_delivery_gate(event, text):
                 return
+            mark("dedupe")
 # 同后端兄弟 bot 判定（拟人化 bot 互聊的前提），observe 载荷带上标记
             sender_id = str(event.get_user_id() or "")
             sibling = self._is_sibling_bot(event, sender_id)
+            mark("sibling")
 # 隐私开关：会话开了 listen_off 就不向第三方广播本群消息（Stalker/插话随之静音）
             if not await self.sessions.get_flag(chat_key, "listen_off"):
                 try:
                     is_group = event.is_group_message()
-                    await self.sdk.lifecycle.emit(
+                    self._emit_bg(
                         "qvq.observe",
                         {
                             "chat_key": chat_key,
@@ -932,6 +1067,7 @@ class InboxMixin(RecoveryMixin):
                     )
                 except Exception as e:
                     self.logger.debug(f"emit qvq.observe failed: {e}")
+            mark("observe")
 # bot 互聊（拟人化）：关闭时兄弟 bot 的消息只旁听不响应；
 # 开启也只连续陪聊 3 轮就收口，等真人发言重置（防两个 bot 绕圈）
             if sibling and not bool(getattr(self.cfg, "bot_cross_talk", True)):
@@ -946,14 +1082,17 @@ class InboxMixin(RecoveryMixin):
                 chain = self.rt.bot_chain
                 if chain.get(chat_key):
                     chain[chat_key] = 0
+            mark("chain")
 # 引用=艾特：有人引用本账户的消息等同被点名。懒判定——只在群聊、未被 @
 # 且带引用段时才向适配器拉取被引用消息，控制 get_msg 调用频率
             quoted_me = False
             if event.is_group_message() and not event.is_at_message() and self._has_reply_segment(event):
                 quoted_me = await self._quote_targets_me(event)
+            mark("quote")
             # 触发规则（会话级覆盖全局）：off 不响应 / lurk 只旁听（observe 已发出）/ at_only 群里仅点名。
             # 让渡 listen=all：全场接话，放宽 at_only 与群 @/唤醒门槛；off/lurk 硬闸不因让渡放行
             mode = await self._trigger_mode_of(chat_key)
+            mark("mode")
             if mode in ("off", "lurk"):
 # lurk 只旁听：observe 已广播，但消息本身也要进会话历史——否则 lurk 会话
 # 后续被 @/触发时 AI 的上下文里没有刚才群里聊的内容
@@ -964,6 +1103,7 @@ class InboxMixin(RecoveryMixin):
                 getattr(self.cfg, "handover_enabled", True)
                 and (await self._handover_state(chat_key) or {}).get("listen") == "all"
             )
+            mark("handover")
             if mode == "at_only" and event.is_group_message() and not (
                 self._is_direct_address(event, text, quoted_me, at_targets) or ho_all
             ):
@@ -989,6 +1129,7 @@ class InboxMixin(RecoveryMixin):
                     )
                 ):
                     decision = await manager.decide(chat_key, event, text)
+                    mark("decide")
                     if isinstance(decision, dict):
                         await self._interject(manager, event, chat_key, text, decision)
 # 旁听落库：未触发 bot 的群消息也进会话历史——否则 @ 之类后续触发时 AI 的上下文
@@ -1005,13 +1146,17 @@ class InboxMixin(RecoveryMixin):
                 return
             if not self._rate_allow(chat_key, sender_for_quota, event):
                 return
+            mark("quota")
             images = self._extract_images(event)
             self._batch_message(event, chat_key, text, images)
+            mark("batch")
         except Exception:
 # 完整堆栈：'float' object is not subscriptable 这类信息不带行号没法定位。
 # 注意 LoggerChild 无 exception 方法（__getattr__ 会把 .exception 变成子 logger，
 # 一调用就是 'LoggerChild' object is not callable）——用 error + format_exc
             self.logger.error("on_message failed:\n" + traceback.format_exc())
+        finally:
+            self._log_on_message_stages(chat_key, started, stages)
 
     def _command_yields(self) -> list[str]:
         """命令让路前缀表：配置 command_prefixes ∪ 框架命令系统当前配置的前缀。
@@ -1084,7 +1229,7 @@ class InboxMixin(RecoveryMixin):
         }
         manager.log_decision(entry)
         try:
-            await self.sdk.lifecycle.emit(
+            self._emit_bg(
                 "qvq.participation",
                 {key: value for key, value in entry.items() if key != "kind"},
             )
@@ -1344,9 +1489,7 @@ class InboxMixin(RecoveryMixin):
             me = str(event.get_self_account_id() or "")
             if me and resolve_account_name(adapter, sender) == me:
                 return True
-            bots = adapter.list_bots(event.get_platform() or "") or {}
-            per = bots.get(event.get_platform() or "", bots) if isinstance(bots, dict) else {}
-            if isinstance(per, dict) and sender in {str(k) for k in per}:
+            if sender in self._platform_bots(event.get_platform() or ""):
                 return True
             bot_ids = getattr(adapter, "_bot_ids", None)
             if isinstance(bot_ids, dict) and sender in {str(v) for v in bot_ids.values()}:
@@ -1797,7 +1940,7 @@ class InboxMixin(RecoveryMixin):
                 try:
 # 隐私开关：listen_off 时回执事件也不出群
                     if not await self.sessions.get_flag(chat_key, "listen_off"):
-                        await self.sdk.lifecycle.emit(
+                        self._emit_bg(
                             "qvq.replied",
                             {"chat_key": chat_key, "reply": reply, "tools": len(result.tool_trace)},
                         )
@@ -1964,7 +2107,7 @@ class InboxMixin(RecoveryMixin):
         """回声 + 标注步：qvq.message 生命周期回声；items 归并为 labeled 文本与图片列表。"""
         combined_text = "\n".join(str(i.get("text") or "") for i in items if i.get("text"))
         try:
-            await self.sdk.lifecycle.emit(
+            self._emit_bg(
                 "qvq.message",
                 {
                     "chat_key": chat_key,

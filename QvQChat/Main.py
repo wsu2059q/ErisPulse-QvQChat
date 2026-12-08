@@ -285,6 +285,11 @@ class Main(InboxMixin, EventsMixin, UsageMixin, CliMixin, BaseModule):
         return ModuleMeta(**info)
 
     async def on_load(self, event) -> bool:
+# 框架可能对同一模块重复触发加载（多适配器就绪/热重载）：已完成初始化则直接返回，
+# 否则路由重复注册、根页入口与面板 view 会随调用次数累积
+        if self.sessions is not None:
+            self.logger.debug("on_load skipped: module already initialized (duplicate load)")
+            return True
         texts.register_texts()
 # A2: token 估算配置提前注入（幂等；Compactor/Service/Pool 构造时也会注入）
         from .engine import tokens
@@ -616,6 +621,10 @@ class Main(InboxMixin, EventsMixin, UsageMixin, CliMixin, BaseModule):
         try:
             from .dashboard.manager import ICON_SVG
 
+            try:
+                self.sdk.router.unregister_home_entries_by_owner("QvQChat")
+            except Exception:
+                pass
             self.sdk.router.register_home_entry(
                 name={"i18n": "QvQChat.home.entry", "default": "QvQChat"},
                 url="/QvQChat/view",

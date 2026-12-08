@@ -329,6 +329,7 @@ async def test_observe_payload_fields_and_channel_exists():
     main = make_part_main()# participation 默认关闭，旁听通道仍存在
     ev = FakeChatEvent(text="随便聊聊", at=False)
     await Main._on_message(main, ev)
+    await asyncio.sleep(0.05)  # 广播在后台任务里跑，断言前等它完成
     payloads = observe_payloads(main)
     assert len(payloads) == 1
     payload = payloads[0]
@@ -349,10 +350,12 @@ async def test_observe_payload_fields_and_channel_exists():
 # 命令前缀消息不进入旁听通道
     main.sdk.lifecycle.emitted.clear()
     await Main._on_message(main, FakeChatEvent(text="#help"))
+    await asyncio.sleep(0.05)
     assert observe_payloads(main) == []
 
 # 触发消息（@bot）同样被旁听，at_bot 如实标记
     await Main._on_message(main, FakeChatEvent(text="@bot 在吗", at=True))
+    await asyncio.sleep(0.05)
     assert observe_payloads(main)[-1]["at_bot"] is True
     cancel_pending(main)
 
@@ -365,6 +368,7 @@ async def test_interject_speak_enters_pending_with_plugin_origin():
     await main.participation.discover()
     ev = FakeChatEvent(text="这个问题怎么解？", at=False)
     await Main._on_message(main, ev)
+    await asyncio.sleep(0.05)
     assert GROUP_KEY in main.rt.pending
     entry = main.rt.pending[GROUP_KEY]
     assert entry["items"] and entry["items"][0]["text"] == "这个问题怎么解？"
@@ -387,6 +391,7 @@ async def test_interject_silent_or_disabled_keeps_original_behavior():
     add_provider(main, "Stalker", decision="speak")
     await main.participation.discover()
     await Main._on_message(main, FakeChatEvent(text="插我", at=False))
+    await asyncio.sleep(0.05)
     assert not main.rt.pending
     assert not main.participation.decisions# decide 根本未被调用
 
@@ -396,6 +401,7 @@ async def test_interject_silent_or_disabled_keeps_original_behavior():
         lambda ctx=None, **_: {"decision": "silent", "reason": "保守模式", "score": 0.0, "urgency": "low"}
     )
     await Main._on_message(main, FakeChatEvent(text="再插", at=False))
+    await asyncio.sleep(0.05)
     assert not main.rt.pending
     assert main.participation.decisions[-1]["decision"] == "silent"
     assert participation_payloads(main)[-1]["decision"] == "silent"
@@ -442,6 +448,7 @@ async def test_interject_budget_rejection_observed():
     await main.participation.budget.record(GROUP_KEY, KIND_INTERJECT)# 触发默认 300s 冷却
     ev = FakeChatEvent(text="冷却中插话", at=False)
     await Main._on_message(main, ev)
+    await asyncio.sleep(0.05)  # 广播在后台任务里跑，断言前等它完成
     assert not main.rt.pending and not ev.claimed
     logged = main.participation.decisions[-1]
     assert logged["budget_ok"] is False and logged["reason"]
@@ -458,9 +465,13 @@ async def test_observe_feeds_manager_window_via_lifecycle():
     assert "qvq.observe" in [e for e, _ in main.sdk.lifecycle.registered]
     await Main._on_message(main, FakeChatEvent(text="第一条", user_id="u2", user_name="乙", at=False))
     await Main._on_message(main, FakeChatEvent(text="第二条", at=False))
-    seen = [m["text"] for m in captured["ctx"]["recent_messages"]]
+# 广播改后台投递后不再阻塞主链路：决策 ctx 是入窗前的快照（只含更早的消息），
+# 窗口本身异步收敛——断言看窗口终态，而不是某次决策的快照
+    await asyncio.sleep(0.08)
+    window = list(main.participation._window[GROUP_KEY])
+    seen = [m["text"] for m in window]
     assert seen == ["第一条", "第二条"]
-    assert captured["ctx"]["recent_messages"][0]["sender_name"] == "乙"
+    assert window[0]["sender_name"] == "乙"
 
 
 # ==================== speak 服务（扩展点 C） ====================

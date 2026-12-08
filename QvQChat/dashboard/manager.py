@@ -96,6 +96,7 @@ class DashboardManager(SessionsApiMixin, ConfigApiMixin, OpsApiMixin, StorageApi
         self.main = main
         self.sdk = main.sdk
         self._token_announced = False
+        self._registered = False
         self._view_cache: tuple | None = None
 # 存储总览 60s TTL 缓存（写操作后主动失效，见 api_ops.storage_overview）
         self._storage_overview: tuple | None = None
@@ -107,6 +108,9 @@ class DashboardManager(SessionsApiMixin, ConfigApiMixin, OpsApiMixin, StorageApi
         self._live = getattr(main, "live_registry", None) or LiveRegistry()
 
     def register(self) -> None:
+        if getattr(self, "_registered", False):
+            return
+        self._registered = True
         router = self.sdk.router
         routes = [
             ("GET", "/api/qvq/auth", self.auth),
