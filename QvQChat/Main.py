@@ -349,6 +349,17 @@ class Main(InboxMixin, EventsMixin, UsageMixin, CliMixin, BaseModule):
         try:
 # 读取各模块的 qvq_media 显式声明（供方参数名 / 产物键与兜底约定不同时以此为准）
             await self.delivery.media.refresh()
+            if bool(getattr(self.cfg, "media_markers", True)):
+                found = self.delivery.media.providers()
+                if not found:
+                    try:
+                        catalog = sorted(self.sdk.module.services()) if hasattr(self.sdk.module, "services") else []
+                    except Exception:
+                        catalog = []
+                    self.logger.warning(
+                        "media markers enabled but no provider found; "
+                        f"sticker/voice markers will fall back to text (modules with services: {catalog})"
+                    )
         except Exception as e:
             self.logger.debug(f"media provider refresh failed: {e}")
         self.spawn(self._startup())
@@ -852,7 +863,8 @@ class Main(InboxMixin, EventsMixin, UsageMixin, CliMixin, BaseModule):
                     if notice:
                         pack_forward = bool(getattr(self.cfg, "subagent_report_forward", False))
                     else:
-                        pack_forward = bool(result.tool_trace)
+# 只有会话对话里的多步工具才打卡；定时任务/主动发言/RPC 的报告直发
+                        pack_forward = bool(result.tool_trace) and str(origin) in ("chat", "plugin")
                     await self.delivery.send_segments(
                         platform,
                         detail_type,
