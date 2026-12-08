@@ -405,7 +405,12 @@ class InboxMixin(RecoveryMixin):
                 key_fn = getattr(transcript, "session_key_from_event", None)
                 if callable(key_fn):
                     try:
-                        rows = transcript.get(key_fn(event), 200) or []
+# transcript.get 走同步存储：直接调会阻塞事件循环（框架同步存储告警点名），
+# 丢线程里执行，存储桥把结果送回主循环
+                        key = key_fn(event)
+                        rows = await asyncio.wait_for(
+                            asyncio.to_thread(transcript.get, key, 200), timeout=2.0
+                        ) or []
                     except Exception:
                         rows = []
                 for row in reversed(rows):  # get 按时间升序，从新往旧找
