@@ -1,4 +1,4 @@
-name: CI
+name: CI / 持续集成
 
 on:
   push:
@@ -23,6 +23,19 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --extra test
+
+      - name: Checkout shared CI scripts
+        uses: actions/checkout@v4
+        with:
+          repository: ErisPulse/.github
+          ref: main
+          path: .shared-ci
+          sparse-checkout: .github/scripts
+
+      - name: Min SDK lint / 最低 SDK 声明检查
+        run: |
+          uv run --no-sync python .shared-ci/.github/scripts/check_min_sdk.py .
+          rm -rf .shared-ci
 
       - name: Lint (ruff)
         run: uvx ruff check QvQChat tests

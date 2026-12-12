@@ -220,6 +220,8 @@ class Main(InboxMixin, EventsMixin, UsageMixin, CliMixin, BaseModule):
     仍可通过 getattr_static(Main, name) 在本类上解析到。
     """
 
+    min_sdk_version = "2.10.0"
+
     ConfigClass = QvQConfig
     I18nClass = QvQI18n
 # 进程内单例：框架的 module.load() 没有并发锁，启动时多个适配器/依赖通知会同时
