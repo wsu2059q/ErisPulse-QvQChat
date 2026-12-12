@@ -12,7 +12,7 @@ license = { text = "MIT" }
 authors = [ { name = "wsu2059q", email = "wsu2059@qq.com" } ]
 dependencies = [
     "openai>=1.0.0",
-    "ErisPulse>=2.8.0",
+    "ErisPulse>=2.12.1",
 ]
 
 [project.optional-dependencies]
