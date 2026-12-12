@@ -220,7 +220,7 @@ class Main(InboxMixin, EventsMixin, UsageMixin, CliMixin, BaseModule):
     仍可通过 getattr_static(Main, name) 在本类上解析到。
     """
 
-    min_sdk_version = "2.10.0"
+    min_sdk_version = "2.12.1"
 
     ConfigClass = QvQConfig
     I18nClass = QvQI18n
