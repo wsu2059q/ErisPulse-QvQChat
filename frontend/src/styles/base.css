@@ -1,0 +1,106 @@
+/* 基础重置与文档级样式 */
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+}
+
+html,
+body,
+#app {
+    height: 100%;
+}
+
+html {
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    font-family: var(--font-body);
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--tx-p);
+    background:
+        radial-gradient(55% 45% at 88% -6%, rgba(10, 99, 255, 0.18) 0%, transparent 100%),
+        radial-gradient(46% 40% at -8% 106%, rgba(64, 200, 255, 0.2) 0%, transparent 100%),
+        radial-gradient(34% 30% at 48% 118%, rgba(255, 45, 146, 0.07) 0%, transparent 100%),
+        var(--bg-p);
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    transition:
+        background-color 0.2s var(--ease-smooth),
+        color 0.2s var(--ease-smooth);
+}
+
+button,
+input,
+select,
+textarea {
+    font: inherit;
+    color: inherit;
+}
+
+button {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+}
+
+a {
+    color: var(--lk);
+}
+
+img,
+svg {
+    display: block;
+    max-width: 100%;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+/* 宿主背景图层：内嵌且宿主设置了背景图时由主题镜像创建 */
+#qvc-bg {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+}
+
+:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+::selection {
+    background: var(--accent-ring);
+}
+
+/* 滚动条一律隐藏，滚动本身保留 */
+* {
+    scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+    display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}

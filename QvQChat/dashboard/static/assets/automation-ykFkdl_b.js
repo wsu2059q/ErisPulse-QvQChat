@@ -1,0 +1,1 @@
+import{in as e}from"./index-F6erd_AY.js";var t=`/api/qvq`;function n(){return e(`${t}/tasks`)}function r(n){return e(`${t}/tasks/save`,`POST`,n)}function i(n){return e(`${t}/tasks/run`,`POST`,{id:n})}function a(n){return e(`${t}/tasks/delete`,`POST`,{id:n})}export{r as i,n,i as r,a as t};

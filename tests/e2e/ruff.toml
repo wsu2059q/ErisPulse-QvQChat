@@ -1,0 +1,13 @@
+# 端到端测试的 lint 配置，与内核测试同一规则集。
+line-length = 120
+target-version = "py311"
+src = ["../.."]
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+ignore = [
+    # 中文行文使用全角标点
+    "RUF001",
+    "RUF002",
+    "RUF003",
+]

@@ -1,0 +1,30 @@
+name: 部署演示站
+
+on:
+  push:
+    branches: [v5]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: 构建演示页
+        run: bash demo/build.sh
+
+      - name: 部署到 Cloudflare
+        uses: cloudflare/wrangler-action@v3
+        env:
+          NPM_CONFIG_YES: "true"
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4"
+          command: deploy --config wrangler.jsonc
+          workingDirectory: demo

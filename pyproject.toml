@@ -1,0 +1,123 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ErisPulse-QvQChat"
+version = "5.0.0-dev.24"
+description = "ErisPulse 通用智能体：消息收发、生态服务调用、代码执行、电脑操作、定时任务 —— Universal agent module for ErisPulse"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [ { name = "wsu2059q", email = "wsu2059@qq.com" } ]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
+dependencies = [
+    "openai>=1.0.0",
+    "ErisPulse>=2.8.0",
+    "pypdf>=4.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "build>=1.0",
+    "twine>=4.0",
+    "basedpyright>=1.20.0",
+]
+test = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "ErisPulse-Testing",
+]
+tokens = [
+    "tiktoken>=0.7",
+]
+
+[project.urls]
+"homepage" = "https://github.com/wsu2059q/ErisPulse-QvQChat"
+"Issues" = "https://github.com/wsu2059q/ErisPulse-QvQChat/issues"
+
+[project.entry-points."erispulse.module"]
+"QvQChat" = "QvQChat:Main"
+
+[tool.setuptools.packages.find]
+include = ["QvQChat*"]
+
+[tool.setuptools.package-data]
+QvQChat = [
+  "py.typed",
+  "dashboard/templates/*",
+  "dashboard/templates/web/*",
+  "dashboard/templates/web/*/*",
+  "dashboard/static/*",
+  "dashboard/static/assets/*",
+  "dashboard/static/.vite/*",
+]
+
+# uv 配置
+[[tool.uv.index]]
+url = "https://mirrors.aliyun.com/pypi/simple"
+default = true
+
+[dependency-groups]
+dev = [
+    "build>=1.0",
+    "twine>=4.0",
+    "basedpyright>=1.20.0",
+]
+
+[tool.basedpyright]
+# 内核目录按完整类型检查；存量代码随迁入内核而纳入
+include = ["QvQChat/core", "QvQChat/extensions", "QvQChat/shared", "QvQChat/runtime"]
+exclude = [
+    "**/__pycache__",
+    "**/.venv",
+    "**/node_modules",
+    "build",
+    "dist",
+]
+typeCheckingMode = "standard"
+pythonVersion = "3.11"
+# standard 模式下 report* 默认多为 warning，这里把真实类型缺陷提级为 error
+reportReturnType = "error"
+reportArgumentType = "error"
+reportAttributeAccessIssue = "error"
+reportCallIssue = "error"
+reportOperatorIssue = "error"
+reportAssignmentType = "error"
+reportOptionalMemberAccess = "error"
+reportOptionalOperand = "error"
+reportOptionalIterable = "error"
+reportIncompatibleMethodOverride = "error"
+reportIncompatibleVariableOverride = "error"
+reportImportCycles = "error"
+reportMissingTypeArgument = "warning"
+reportMissingParameterType = "warning"
+reportUnusedImport = "warning"
+reportUnusedParameter = "warning"
+reportUnusedFunction = "warning"
+reportUnusedVariable = "warning"
+reportUnusedCallResult = "none"
+reportExplicitAny = "none"
+reportAny = "none"
+reportUnknownMemberType = "none"
+reportUnknownVariableType = "none"
+reportUnknownArgumentType = "none"
+reportUnknownLambdaType = "none"
+reportUnannotatedClassAttribute = "none"
+reportImplicitOverride = "none"
+reportPrivateUsage = "none"
+reportMissingTypeStubs = "none"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+markers = [
+    "e2e: 端到端测试，需要真实框架状态，须设置 QVQ_E2E=1 并在临时目录下运行",
+]

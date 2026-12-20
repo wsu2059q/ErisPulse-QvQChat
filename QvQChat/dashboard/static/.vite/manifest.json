@@ -1,0 +1,333 @@
+{
+  "_agent-dmUlyL_S.js": {
+    "file": "assets/agent-dmUlyL_S.js",
+    "name": "agent",
+    "imports": [
+      "index.html"
+    ]
+  },
+  "_automation-ykFkdl_b.js": {
+    "file": "assets/automation-ykFkdl_b.js",
+    "name": "automation",
+    "imports": [
+      "index.html"
+    ]
+  },
+  "_download-DUj6TKwL.js": {
+    "file": "assets/download-DUj6TKwL.js",
+    "name": "download",
+    "imports": [
+      "index.html"
+    ]
+  },
+  "_knowledge-pU0N_XK-.js": {
+    "file": "assets/knowledge-pU0N_XK-.js",
+    "name": "knowledge",
+    "imports": [
+      "index.html"
+    ]
+  },
+  "_models-CWfMKQLy.js": {
+    "file": "assets/models-CWfMKQLy.js",
+    "name": "models",
+    "imports": [
+      "index.html"
+    ]
+  },
+  "_newChat-MV-D9CHm.js": {
+    "file": "assets/newChat-MV-D9CHm.js",
+    "name": "newChat",
+    "imports": [
+      "index.html"
+    ]
+  },
+  "_page-size-B0t1Qhgb.js": {
+    "file": "assets/page-size-B0t1Qhgb.js",
+    "name": "page-size",
+    "imports": [
+      "index.html"
+    ]
+  },
+  "index.html": {
+    "file": "assets/index-F6erd_AY.js",
+    "name": "index",
+    "src": "index.html",
+    "isEntry": true,
+    "dynamicImports": [
+      "src/sections/settings/PageRules.vue",
+      "src/sections/agent/PageModels.vue",
+      "src/sections/agent/PagePersonas.vue",
+      "src/sections/agent/PageSkills.vue",
+      "src/sections/agent/PageTools.vue",
+      "src/sections/agent/PageMcp.vue",
+      "src/sections/agent/PageExtensions.vue",
+      "src/sections/agent/PageTasks.vue",
+      "src/sections/agent/PageTriggers.vue",
+      "src/sections/knowledge/PageMemory.vue",
+      "src/sections/knowledge/PageKnowledge.vue",
+      "src/sections/ops/PageOverview.vue",
+      "src/sections/ops/PageRuns.vue",
+      "src/sections/ops/PageUsage.vue",
+      "src/sections/ops/PageInbox.vue",
+      "src/sections/ops/PageSessions.vue",
+      "src/sections/ops/PageAudit.vue",
+      "src/sections/ops/PageStorage.vue",
+      "src/sections/settings/PageChannels.vue"
+    ],
+    "css": [
+      "assets/index-o_yQXN-T.css"
+    ]
+  },
+  "src/sections/agent/PageExtensions.vue": {
+    "file": "assets/PageExtensions-7yHjlCCm.js",
+    "name": "PageExtensions",
+    "src": "src/sections/agent/PageExtensions.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html"
+    ],
+    "css": [
+      "assets/PageExtensions-KiLQYfx2.css"
+    ]
+  },
+  "src/sections/agent/PageMcp.vue": {
+    "file": "assets/PageMcp-B7O4nKnn.js",
+    "name": "PageMcp",
+    "src": "src/sections/agent/PageMcp.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_agent-dmUlyL_S.js"
+    ],
+    "css": [
+      "assets/PageMcp-DO6m-Ja8.css"
+    ]
+  },
+  "src/sections/agent/PageModels.vue": {
+    "file": "assets/PageModels-BXJhJPuW.js",
+    "name": "PageModels",
+    "src": "src/sections/agent/PageModels.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_models-CWfMKQLy.js"
+    ],
+    "css": [
+      "assets/PageModels-CGeOqHQm.css"
+    ]
+  },
+  "src/sections/agent/PagePersonas.vue": {
+    "file": "assets/PagePersonas-D1SxBKBq.js",
+    "name": "PagePersonas",
+    "src": "src/sections/agent/PagePersonas.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_agent-dmUlyL_S.js",
+      "_newChat-MV-D9CHm.js"
+    ],
+    "css": [
+      "assets/PagePersonas-ClA9OFvk.css"
+    ]
+  },
+  "src/sections/agent/PageSkills.vue": {
+    "file": "assets/PageSkills-9lgiUknb.js",
+    "name": "PageSkills",
+    "src": "src/sections/agent/PageSkills.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_agent-dmUlyL_S.js",
+      "_newChat-MV-D9CHm.js",
+      "_download-DUj6TKwL.js"
+    ],
+    "css": [
+      "assets/PageSkills-BA48pRXi.css"
+    ]
+  },
+  "src/sections/agent/PageTasks.vue": {
+    "file": "assets/PageTasks-DOQwQ5oI.js",
+    "name": "PageTasks",
+    "src": "src/sections/agent/PageTasks.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_agent-dmUlyL_S.js",
+      "_automation-ykFkdl_b.js"
+    ],
+    "css": [
+      "assets/PageTasks-C18VDj4r.css"
+    ]
+  },
+  "src/sections/agent/PageTools.vue": {
+    "file": "assets/PageTools-D9GqU03E.js",
+    "name": "PageTools",
+    "src": "src/sections/agent/PageTools.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_agent-dmUlyL_S.js"
+    ],
+    "css": [
+      "assets/PageTools-B4CQRDwJ.css"
+    ]
+  },
+  "src/sections/agent/PageTriggers.vue": {
+    "file": "assets/PageTriggers-c9fkgqnE.js",
+    "name": "PageTriggers",
+    "src": "src/sections/agent/PageTriggers.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_agent-dmUlyL_S.js"
+    ],
+    "css": [
+      "assets/PageTriggers-BP2MPsM7.css"
+    ]
+  },
+  "src/sections/knowledge/PageKnowledge.vue": {
+    "file": "assets/PageKnowledge-CwUtoeuk.js",
+    "name": "PageKnowledge",
+    "src": "src/sections/knowledge/PageKnowledge.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_knowledge-pU0N_XK-.js",
+      "_page-size-B0t1Qhgb.js",
+      "_download-DUj6TKwL.js"
+    ],
+    "css": [
+      "assets/PageKnowledge-Cq-i3jIA.css"
+    ]
+  },
+  "src/sections/knowledge/PageMemory.vue": {
+    "file": "assets/PageMemory-CjnUP53D.js",
+    "name": "PageMemory",
+    "src": "src/sections/knowledge/PageMemory.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_knowledge-pU0N_XK-.js",
+      "_page-size-B0t1Qhgb.js"
+    ],
+    "css": [
+      "assets/PageMemory-_z5AYAiV.css"
+    ]
+  },
+  "src/sections/ops/PageAudit.vue": {
+    "file": "assets/PageAudit-BL6CwjLm.js",
+    "name": "PageAudit",
+    "src": "src/sections/ops/PageAudit.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_page-size-B0t1Qhgb.js",
+      "_download-DUj6TKwL.js"
+    ],
+    "css": [
+      "assets/PageAudit-DqR75r1p.css"
+    ]
+  },
+  "src/sections/ops/PageInbox.vue": {
+    "file": "assets/PageInbox-CwNUzYxJ.js",
+    "name": "PageInbox",
+    "src": "src/sections/ops/PageInbox.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_page-size-B0t1Qhgb.js"
+    ],
+    "css": [
+      "assets/PageInbox-DZ244T0w.css"
+    ]
+  },
+  "src/sections/ops/PageOverview.vue": {
+    "file": "assets/PageOverview-8OmuqoTZ.js",
+    "name": "PageOverview",
+    "src": "src/sections/ops/PageOverview.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_automation-ykFkdl_b.js"
+    ],
+    "css": [
+      "assets/PageOverview-DkZq5-pm.css"
+    ]
+  },
+  "src/sections/ops/PageRuns.vue": {
+    "file": "assets/PageRuns-CDy0kFyF.js",
+    "name": "PageRuns",
+    "src": "src/sections/ops/PageRuns.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_models-CWfMKQLy.js"
+    ],
+    "css": [
+      "assets/PageRuns-DJBeiBw2.css"
+    ]
+  },
+  "src/sections/ops/PageSessions.vue": {
+    "file": "assets/PageSessions-D6up2svY.js",
+    "name": "PageSessions",
+    "src": "src/sections/ops/PageSessions.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_page-size-B0t1Qhgb.js"
+    ],
+    "css": [
+      "assets/PageSessions-atky--VS.css"
+    ]
+  },
+  "src/sections/ops/PageStorage.vue": {
+    "file": "assets/PageStorage-DLcgOnMM.js",
+    "name": "PageStorage",
+    "src": "src/sections/ops/PageStorage.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html"
+    ],
+    "css": [
+      "assets/PageStorage-B8NRrhiY.css"
+    ]
+  },
+  "src/sections/ops/PageUsage.vue": {
+    "file": "assets/PageUsage-C4WGKF0h.js",
+    "name": "PageUsage",
+    "src": "src/sections/ops/PageUsage.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_download-DUj6TKwL.js"
+    ],
+    "css": [
+      "assets/PageUsage-DV5exQ-S.css"
+    ]
+  },
+  "src/sections/settings/PageChannels.vue": {
+    "file": "assets/PageChannels-Du6UmYJD.js",
+    "name": "PageChannels",
+    "src": "src/sections/settings/PageChannels.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html",
+      "_agent-dmUlyL_S.js"
+    ],
+    "css": [
+      "assets/PageChannels-DmIWaqUa.css"
+    ]
+  },
+  "src/sections/settings/PageRules.vue": {
+    "file": "assets/PageRules-CUT8fdg_.js",
+    "name": "PageRules",
+    "src": "src/sections/settings/PageRules.vue",
+    "isDynamicEntry": true,
+    "imports": [
+      "index.html"
+    ],
+    "css": [
+      "assets/PageRules-DJXMJEJ6.css"
+    ]
+  }
+}

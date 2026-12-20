@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f2f3f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233482ff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='7' width='16' height='12' rx='2'/%3E%3Ccircle cx='9' cy='13' r='1.2' fill='%233482ff'/%3E%3Ccircle cx='15' cy='13' r='1.2' fill='%233482ff'/%3E%3Cpath d='M12 7V4'/%3E%3Ccircle cx='12' cy='3' r='1' fill='%233482ff'/%3E%3C/svg%3E">
+<title>QvQChat</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --canvas: #f2f3f5;
+    --surface: #ffffff;
+    --soft: #f5f5f7;
+    --ink: #111111;
+    --secondary: #5f6368;
+    --muted: #8b8f95;
+    --accent: #3482ff;
+    --accent-soft: rgba(52, 130, 255, 0.10);
+    --border: rgba(0, 0, 0, 0.07);
+    --ok: #2e7d32;
+    --err: #c62828;
+    --radius: 24px;
+    --radius-sm: 16px;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --canvas: #000000;
+      --surface: #1c1c1e;
+      --soft: #2c2c2e;
+      --ink: #f5f5f7;
+      --secondary: #c7c7cc;
+      --muted: #8e8e93;
+      --accent: #4c9aff;
+      --accent-soft: rgba(76, 154, 255, 0.16);
+      --border: rgba(255, 255, 255, 0.09);
+      --ok: #30d158;
+      --err: #ff453a;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; background: var(--canvas); }
+  body {
+    margin: 0; color: var(--ink); font-family: var(--font); font-size: 14px; line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+  }
+  .share-shell {
+    display: flex; justify-content: center; height: 100vh; height: 100dvh;
+    padding: clamp(8px, 2vw, 16px); background: var(--canvas);
+  }
+  .share-panel {
+    display: flex; flex-direction: column; width: min(100%, 980px); height: 100%;
+    overflow: hidden; border-radius: var(--radius); background: var(--surface);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+  }
+  .share-head {
+    flex-shrink: 0; display: flex; flex-direction: column; gap: 3px;
+    padding: 14px clamp(16px, 2.5vw, 24px); border-bottom: 1px solid var(--border);
+  }
+  .brand { color: var(--secondary); font-size: 12px; font-weight: 700; letter-spacing: -0.01em; }
+  .page-title {
+    color: var(--ink); font-size: 18px; font-weight: 700;
+    letter-spacing: -0.02em; line-height: 1.3;
+  }
+  .meta { color: var(--muted); font-size: 11.5px; line-height: 1.45; word-break: break-all; }
+  .share-body {
+    display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 14px;
+    overflow-y: auto; overscroll-behavior: contain; padding: 20px clamp(16px, 2.5vw, 24px);
+  }
+  .expired {
+    margin: auto; max-width: 420px; border-radius: var(--radius-sm); background: var(--soft);
+    padding: 24px 18px; text-align: center; color: var(--muted);
+  }
+  .expired b { display: block; font-size: 15px; color: var(--ink); margin-bottom: 6px; }
+  .err-detail { margin-top: 10px; font-size: 12px; color: var(--err); word-break: break-all; }
+  .msgs { display: flex; flex-direction: column; gap: 14px; }
+  .m { max-width: min(86%, 760px); }
+  .m.user {
+    align-self: flex-end; background: var(--accent); color: #fff;
+    border-radius: 18px; border-bottom-right-radius: 6px; padding: 10px 14px;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .m.bot {
+    align-self: flex-start; background: var(--soft); border-radius: 18px;
+    border-top-left-radius: 6px; padding: 12px 15px; word-break: break-word;
+  }
+  .m .role {
+    margin-bottom: 4px; color: var(--muted); font-size: 11px; font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+  .m.user .role { text-align: right; color: rgba(255, 255, 255, 0.75); }
+  .m.ctx {
+    align-self: stretch; max-width: 100%; background: var(--soft); border-radius: var(--radius-sm);
+    padding: 12px 14px; color: var(--secondary); font-size: 12px;
+  }
+  .m.ctx summary { cursor: pointer; color: var(--secondary); font-weight: 600; }
+  .m.ctx pre { white-space: pre-wrap; word-break: break-word; margin: 8px 0 0; font: inherit; }
+  .md p { margin: 0 0 6px; }
+  .md :last-child { margin-bottom: 0; }
+  .md ul, .md ol { margin: 4px 0; padding-left: 20px; }
+  .md code {
+    font-family: var(--mono); font-size: 0.88em; background: var(--surface);
+    padding: 1px 5px; border-radius: 6px;
+  }
+  .md .pre { margin: 8px 0; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface); }
+  .md .pre .lang {
+    display: flex; justify-content: space-between; align-items: center; padding: 5px 10px;
+    font-size: 11px; color: var(--muted); border-bottom: 1px solid color-mix(in srgb, var(--muted) 16%, transparent);
+  }
+  .md .pre .lang .copy {
+    border: 0; background: var(--soft); color: var(--secondary); font-size: 11px;
+    border-radius: 8px; padding: 3px 9px; cursor: pointer;
+  }
+  .md .pre .lang .copy:hover { color: var(--ink); }
+  .md .pre pre { margin: 0; padding: 10px 12px; overflow-x: auto; font-size: 12.5px; font-family: var(--mono); }
+  .md a { color: var(--accent); }
+  .md table { border-collapse: collapse; margin: 8px 0; width: 100%; font-size: 12.5px; }
+  .md th, .md td { border: 1px solid color-mix(in srgb, var(--muted) 22%, transparent); padding: 5px 9px; text-align: left; }
+  .md th { background: var(--surface); }
+  .md blockquote { margin: 4px 0; padding: 2px 10px; border-left: 3px solid var(--accent); color: var(--secondary); }
+  .more { text-align: center; color: var(--muted); font-size: 12px; }
+  .share-composer {
+    flex-shrink: 0; padding: 12px clamp(16px, 2.5vw, 24px) calc(14px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border); background: var(--surface);
+  }
+  .cont { margin: 0; border-radius: 18px; background: var(--soft); padding: 12px; }
+  .cont-title { margin-bottom: 8px; color: var(--secondary); font-size: 12px; font-weight: 600; }
+  .cont .m.user { margin-top: 8px; }
+  .cont-bar { display: flex; gap: 8px; margin-top: 8px; }
+  .cont-input {
+    flex: 1; min-width: 0; border: 0; background: var(--surface); color: var(--ink);
+    border-radius: 12px; padding: 10px 12px; font: inherit; outline: none;
+  }
+  .cont-input:focus { box-shadow: 0 0 0 3px var(--accent-soft); }
+  .cont-send {
+    flex: 0 0 auto; border: 0; background: var(--accent); color: #fff; border-radius: 12px;
+    padding: 10px 18px; font: inherit; font-weight: 600; cursor: pointer;
+  }
+  .cont-send:disabled { opacity: 0.55; cursor: default; }
+  .cont-meta { margin-top: 7px; color: var(--muted); font-size: 11.5px; }
+  @media (max-width: 900px) {
+    .share-shell { padding: 10px; }
+  }
+  @media (max-width: 640px) {
+    .share-shell { padding: 0; }
+    .share-panel { border-radius: 0; box-shadow: none; }
+    .share-head { padding: 12px 14px; }
+    .share-body { padding: 14px; gap: 12px; }
+    .share-composer { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+    .m, .m.user { max-width: 94%; }
+    .page-title { font-size: 17px; }
+  }
+</style>
+</head>
+<body>
+<div class="share-shell">
+  <section class="share-panel">
+    <header class="share-head">
+      <div class="brand">QvQChat</div>
+      <div class="page-title" id="page-title"></div>
+      <div class="meta" id="meta"></div>
+    </header>
+    <div id="content" class="share-body"><div class="expired" id="loading"><b>加载中…</b></div></div>
+    <div id="composer" class="share-composer"></div>
+    <noscript><div class="expired"><b>需要启用 JavaScript</b></div></noscript>
+  </section>
+</div>
+<script>
+window.addEventListener("error", function (event) {
+  try {
+    var content = document.getElementById("content");
+    if (!content || content.querySelector(".msgs")) return;
+    var box = document.createElement("div");
+    box.className = "expired";
+    var title = document.createElement("b");
+    title.textContent = "页面渲染失败，请刷新重试";
+    box.appendChild(title);
+    var detail = String((event && event.message) || "");
+    if (detail) {
+      var line = document.createElement("div");
+      line.className = "err-detail";
+      line.textContent = detail;
+      box.appendChild(line);
+    }
+    content.replaceChildren(box);
+  } catch (e) {}
+});
+</script>
+<script>
+(function () {
+  // 页面 token：续聊/加载都从这里取（URL 的 token 参数，缺省回退 "__TOKEN__"）
+  var TOKEN = (function () {
+    try {
+      return new URLSearchParams(location.search).get("token") || "__TOKEN__";
+    } catch (e) {
+      return "__TOKEN__";
+    }
+  })();
+  var LANGS = {
+    "zh": { title: "会话分享", loading: "加载中…", empty: "没有可显示的消息", empty_hint: "分享内容为空或超出预算。",
+        summary: "上下文摘要", user: "用户", invalid: "链接无效或已过期", invalid_hint: "请向分享者索取新的链接。",
+        valid_until: "有效至", budget_note: "仅显示预算内的最近消息", tool: "工具",
+        copy: "复制", copied: "已复制", load_failed: "加载失败，请稍后刷新重试（链接仍有效）", continue_ph: "基于这段对话继续问…", send: "发送", you: "访问者", bot: "AI",
+        rounds_left: "剩余 {n} 轮 · 额度 {t} tokens", done: "续聊轮数或额度已用完", cont_title: "继续对话" },
+    "zh-tw": { title: "會話分享", loading: "載入中…", empty: "沒有可顯示的訊息", empty_hint: "分享內容為空或超出預算。",
+        summary: "上下文摘要", user: "使用者", invalid: "連結無效或已過期", invalid_hint: "請向分享者索取新的連結。",
+        valid_until: "有效至", budget_note: "僅顯示預算內的最近訊息", tool: "工具",
+        copy: "複製", copied: "已複製", load_failed: "載入失敗，請稍後重新整理重試（連結仍有效）", continue_ph: "基於這段對話繼續問…", send: "傳送", you: "訪問者", bot: "AI",
+        rounds_left: "剩餘 {n} 輪 · 額度 {t} tokens", done: "續聊輪數或額度已用完", cont_title: "繼續對話" },
+    "ja": { title: "セッション共有", loading: "読み込み中…", empty: "表示できるメッセージがありません", empty_hint: "共有内容が空か、予算を超えています。",
+        summary: "コンテキスト要約", user: "ユーザー", invalid: "リンクが無効または期限切れです", invalid_hint: "共有者に新しいリンクを請求してください。",
+        valid_until: "有効期限", budget_note: "予算内の最近のメッセージのみ表示", tool: "ツール",
+        copy: "コピー", copied: "コピーしました", load_failed: "読み込みに失敗しました。再試行してください（リンクは有効です）", continue_ph: "この会話に基づいて質問を続ける…", send: "送信", you: "訪問者", bot: "AI",
+        rounds_left: "残り {n} 回 · 残 {t} tokens", done: "続きの回数または残高を使い切りました", cont_title: "会話を続ける" },
+    "ru": { title: "Общая сессия", loading: "Загрузка…", empty: "Нет сообщений для показа", empty_hint: "Общее содержимое пусто или превышает лимит.",
+        summary: "Сводка контекста", user: "Пользователь", invalid: "Ссылка недействительна или истекла", invalid_hint: "Попросите у отправителя новую ссылку.",
+        valid_until: "действует до", budget_note: "Показаны только недавние сообщения в пределах лимита", tool: "Инструмент",
+        copy: "Копировать", copied: "Скопировано", load_failed: "Не удалось загрузить — обновите страницу (ссылка действительна)", continue_ph: "Продолжить вопрос по этому диалогу…", send: "Отправить", you: "Гость", bot: "AI",
+        rounds_left: "Осталось {n} раундов · {t} tokens", done: "Раунды или лимит исчерпаны", cont_title: "Продолжить диалог" },
+    "en": { title: "Shared session", loading: "Loading…", empty: "Nothing to show", empty_hint: "The shared content is empty or over budget.",
+        summary: "Context summary", user: "User", invalid: "Link invalid or expired", invalid_hint: "Please ask the sender for a fresh link.",
+        valid_until: "valid until", budget_note: "Showing only the most recent messages within budget", tool: "Tool",
+        copy: "Copy", copied: "Copied", load_failed: "Load failed — refresh to retry (the link is still valid)", continue_ph: "Ask more based on this chat…", send: "Send", you: "Visitor", bot: "AI",
+        rounds_left: "{n} rounds left · {t} tokens", done: "Continuation rounds or budget used up", cont_title: "Continue this chat" }
+  };
+  var nav = (navigator.language || "en").toLowerCase();
+  var L = LANGS[nav] || LANGS[nav.split("-")[0]] || LANGS.en;
+document.title = "QvQChat · " + L.title;
+  var titleNode = document.getElementById("page-title");
+  if (titleNode) titleNode.textContent = L.title;
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function md(src) {
+    var text = String(src == null ? "" : src).replace(/\r\n/g, "\n").trim();
+    if (!text) return "";
+    var parts = text.split("```");
+    var out = '<div class="md">';
+    for (var pi = 0; pi < parts.length; pi++) {
+      if (pi % 2 === 1) {
+        var code = parts[pi], nl = code.indexOf("\n");
+        var lang = nl >= 0 ? code.slice(0, nl).trim() : "";
+        var body = nl >= 0 ? code.slice(nl + 1) : code;
+        var codeText = body.replace(/\n$/, "");
+        out += '<div class="pre"><div class="lang"><span>' + esc(lang || "code") + '</span><button type="button" class="copy">' + esc(L.copy) + '</button></div><pre>' + esc(codeText) + "</pre></div>";
+        continue;
+      }
+      var lines = parts[pi].split("\n");
+      var para = [], list = null, quote = [];
+      var flush = function () { if (para.length) { out += "<p>" + para.map(inline).join("<br>") + "</p>"; para = []; } };
+      var flushList = function () { if (list) { out += "</" + list + ">"; list = null; } };
+      var flushQuote = function () { if (quote.length) { out += "<blockquote>" + quote.map(inline).join("<br>") + "</blockquote>"; quote = []; } };
+      for (var li = 0; li < lines.length; li++) {
+        var tline = lines[li].trim();
+        if (!tline) { flush(); flushList(); flushQuote(); continue; }
+        var hm = tline.match(/^(#{1,6})\s+(.*)$/);
+        if (hm) { flush(); flushList(); flushQuote(); out += "<h" + hm[1].length + ">" + inline(esc(hm[2])) + "</h" + hm[1].length + ">"; continue; }
+        if (/^(-{3,}|\*{3,})$/.test(tline)) { flush(); flushList(); flushQuote(); out += "<hr/>"; continue; }
+        if (tline.indexOf("|") === 0 && li + 1 < lines.length && /^\|[\s:|-]+$/.test(lines[li + 1].trim())) {
+          flush(); flushList(); flushQuote();
+          var splitRow = function (line) {
+            return line.replace(/^\||\|$/g, "").split("|").map(function (c) { return c.trim(); });
+          };
+          var headCells = splitRow(tline);
+          li += 2;
+          var bodyRows = [];
+          while (li < lines.length && /^\|/.test(lines[li].trim())) { bodyRows.push(splitRow(lines[li].trim())); li++; }
+          li--;
+          out += "<table><thead><tr>" + headCells.map(function (c) { return "<th>" + inline(esc(c)) + "</th>"; }).join("") +
+            "</tr></thead><tbody>" + bodyRows.map(function (r) {
+              return "<tr>" + r.map(function (c) { return "<td>" + inline(esc(c)) + "</td>"; }).join("") + "</tr>";
+            }).join("") + "</tbody></table>";
+          continue;
+        }
+        if (tline.indexOf(">") === 0) { flush(); flushList(); quote.push(esc(tline.replace(/^>\s?/, ""))); continue; }
+        var ulm = tline.match(/^[-*+]\s+(.*)$/);
+        var olm = tline.match(/^\d+[.)]\s+(.*)$/);
+        if (ulm || olm) {
+          flush(); flushQuote();
+          var want = ulm ? "ul" : "ol";
+          if (list !== want) { flushList(); out += "<" + want + ">"; list = want; }
+          out += "<li>" + inline(esc((ulm || olm)[1])) + "</li>";
+          continue;
+        }
+        flushList(); flushQuote();
+        para.push(esc(tline));
+      }
+      flush(); flushList(); flushQuote();
+    }
+    return out + "</div>";
+  }
+  function inline(s) {
+    return s
+      .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
+      .replace(/\[([^\]\n]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  }
+  function contentText(c) {
+    if (typeof c === "string") return c;
+    if (Array.isArray(c)) return c.filter(function (p) { return p && p.type === "text"; }).map(function (p) { return p.text || ""; }).join("\n");
+    return String(c || "");
+  }
+  function renderContinuation(box, data, token) {
+    var botName = String(data.bot_name || "AI");
+    var rounds = data.rounds || 0;
+    var stale = box.querySelector(".cont");
+    if (stale) stale.remove();
+    if (!(rounds > 0)) return;
+    var wrap = document.createElement("div");
+    wrap.className = "cont";
+    var inner = '<div class="cont-title">' + esc(L.cont_title) + "</div>";
+    (data.continuation || []).forEach(function (m) {
+      if (!m || typeof m !== "object") return;
+      if (m.role === "user") {
+        inner += '<div class="m user"><div class="role">' + esc(L.you) + '</div>' + esc(m.content || "") + "</div>";
+      } else if (m.role === "assistant") {
+        inner += '<div class="m bot"><div class="role">' + esc(botName) + '</div><div class="md">' + md(m.content || "") + "</div></div>";
+      }
+    });
+    if ((data.rounds_left || 0) > 0) {
+      inner += '<div class="cont-bar">' +
+        '<input class="cont-input" placeholder="' + esc(L.continue_ph) + '" maxlength="2000"/>' +
+        '<button type="button" class="cont-send">' + esc(L.send) + "</button></div>" +
+        '<div class="cont-meta">' + esc(L.rounds_left.replace("{n}", data.rounds_left).replace("{t}", data.tokens_left || 0)) + "</div>";
+    } else {
+      inner += '<div class="cont-meta">' + esc(L.done) + "</div>";
+    }
+    wrap.innerHTML = inner;
+    box.appendChild(wrap);
+    var send = wrap.querySelector(".cont-send");
+    var input = wrap.querySelector(".cont-input");
+    if (!send || !input) return;
+    function go() {
+      var text = input.value.trim();
+      if (!text || send.disabled) return;
+      send.disabled = true;
+      input.disabled = true;
+      fetch("/QvQChat/api/qvq/share/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: token, text: text })
+      }).then(function (r) { return r.json(); }).then(function (out) {
+        if (out && out.ok) {
+          data.continuation = (data.continuation || []).concat([
+            { role: "user", content: text },
+            { role: "assistant", content: out.reply }
+          ]);
+          data.rounds_left = out.rounds_left;
+          data.tokens_left = out.tokens_left;
+          renderContinuation(document.getElementById("composer"), data, TOKEN);
+          var fresh = box.querySelector(".cont");
+          if (fresh) fresh.scrollIntoView({ behavior: "smooth", block: "end" });
+        } else {
+          send.disabled = false;
+          input.disabled = false;
+          alert((out && out.error) || "error");
+        }
+      }).catch(function () {
+        send.disabled = false;
+        input.disabled = false;
+      });
+    }
+    send.onclick = go;
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); go(); }
+    });
+  }
+
+  document.querySelector("#loading b").textContent = L.loading;
+
+  function showFailure(detail) {
+    document.getElementById("content").innerHTML =
+      '<div class="expired"><b>' + esc(L.load_failed || L.invalid) + "</b>" +
+      (L.load_failed ? "" : esc(L.invalid_hint)) +
+      (detail ? '<div class="err-detail">' + esc(detail) + "</div>" : "") + "</div>";
+  }
+
+  function loadShare(attempt) {
+    return fetch("/QvQChat/api/qvq/share/messages?token=" + encodeURIComponent(TOKEN), {
+      cache: "no-store",
+      credentials: "same-origin"
+    }).then(function (r) {
+      if (r.status === 403) {
+        document.getElementById("content").innerHTML =
+          '<div class="expired"><b>' + esc(L.invalid) + "</b>" + esc(L.invalid_hint) + "</div>";
+        return null;
+      }
+      return r.text().then(function (text) {
+        var data = null;
+        try {
+          data = JSON.parse(text);
+        } catch (e) {
+          throw new Error("HTTP " + r.status + " · 响应不是 JSON：" + text.slice(0, 160));
+        }
+        if (!r.ok) throw new Error((data && data.error) || ("HTTP " + r.status));
+        return data;
+      });
+    }).catch(function (err) {
+      // 失败后延时 600ms 重试一次，仍失败则显示具体错误信息
+      if (attempt < 1) {
+        return new Promise(function (res) { setTimeout(res, 600); }).then(function () { return loadShare(attempt + 1); });
+      }
+      showFailure(String((err && err.message) || err || ""));
+      return null;
+    });
+  }
+
+  loadShare(0)
+    .then(function (data) {
+      if (!data) return;
+      var botName = String(data.bot_name || "AI");
+      var msgs = data.messages || [];
+      var box = document.getElementById("content");
+      var exp = data.expires ? new Date((data.expires || 0) * 1000) : null;
+      document.getElementById("meta").textContent =
+        (data.chat_key || "") + (exp ? " · " + L.valid_until + " " + exp.toLocaleString() : "");
+      if (!msgs.length) {
+        box.innerHTML = '<div class="expired"><b>' + L.empty + '</b>' + L.empty_hint + '</div>';
+        return;
+      }
+      var html = "";
+      if (data.summary) {
+        html += '<details class="m ctx"><summary>' + L.summary + '</summary><pre>' + esc(data.summary) + "</pre></details>";
+      }
+      html += '<div class="msgs">';
+      msgs.forEach(function (m) {
+        if (!m || typeof m !== "object") return;
+        var role = m.role || "user";
+        var raw = contentText(m.content);
+        if (role === "user") {
+          html += '<div class="m user"><div class="role">' + L.user + '</div>' + esc(raw) + "</div>";
+        } else if (role === "assistant") {
+          html += '<div class="m bot"><div class="role">' + esc(botName) + '</div>' + (md(raw) || esc(raw)) + "</div>";
+        } else {
+          html += '<details class="m ctx"><summary>' + esc(role) + "</summary><pre>" + esc(raw) + "</pre></details>";
+        }
+      });
+      html += "</div>";
+      if (data.truncated) html += '<div class="more">' + L.budget_note + '</div>';
+      box.innerHTML = html;
+      box.querySelectorAll(".pre .copy").forEach(function (btn) {
+        btn.onclick = function () {
+          var pre = btn.closest(".pre").querySelector("pre");
+          var done = function () { btn.textContent = L.copied; setTimeout(function () { btn.textContent = L.copy; }, 1200); };
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(pre.textContent).then(done);
+          } else {
+            var ta = document.createElement("textarea");
+            ta.value = pre.textContent;
+            document.body.appendChild(ta); ta.select();
+            try { document.execCommand("copy"); done(); } catch (e) {}
+            ta.remove();
+          }
+        };
+      });
+      renderContinuation(document.getElementById("composer"), data, TOKEN);
+    })
+    .catch(function (err) {
+      // 渲染阶段抛错：显示错误详情
+      console.error("share render failed:", err);
+      showFailure(String((err && err.message) || err || ""));
+    });
+})();
+</script>
+</body>
+</html>
