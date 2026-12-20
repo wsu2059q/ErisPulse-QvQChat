@@ -1,0 +1,307 @@
+/* Markdown 渲染结果（v-html 注入，样式需全局） */
+.md-text {
+    font-size: 15px;
+    line-height: 1.6;
+}
+
+.md-text > :first-child {
+    margin-top: 0;
+}
+
+.md-text > :last-child {
+    margin-bottom: 0;
+}
+
+.md-text p {
+    margin: 0 0 10px;
+}
+
+.md-text strong {
+    font-weight: 600;
+}
+
+.md-text h1,
+.md-text h2,
+.md-text h3,
+.md-text h4,
+.md-text h5,
+.md-text h6 {
+    margin: 18px 0 8px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.35;
+    color: var(--tx-p);
+}
+
+.md-text h1 {
+    font-size: 22px;
+}
+
+.md-text h2 {
+    font-size: 19px;
+}
+
+.md-text h3 {
+    font-size: 17px;
+}
+
+.md-text h4 {
+    font-size: 16px;
+}
+
+.md-text h5,
+.md-text h6 {
+    font-size: 15px;
+}
+
+.md-text ul,
+.md-text ol {
+    margin: 4px 0 10px;
+    padding-left: 22px;
+}
+
+.md-text li {
+    margin: 3px 0;
+}
+
+.md-text li > ul,
+.md-text li > ol {
+    margin: 2px 0;
+}
+
+.md-text a {
+    color: var(--lk);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    overflow-wrap: anywhere;
+}
+
+.md-text a:hover {
+    text-decoration: none;
+}
+
+.md-text code {
+    padding: 2px 7px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-s);
+    color: var(--tx-p);
+    font-family: var(--font-mono);
+    font-size: 13px;
+}
+
+.md-text hr {
+    margin: 16px 0;
+    border: none;
+    border-top: 1px solid var(--bd);
+}
+
+.md-text blockquote {
+    margin: 6px 0 10px;
+    padding: 2px 14px;
+    border-left: 3px solid var(--bd-h);
+    color: var(--tx-s);
+}
+
+.md-code {
+    max-width: 100%;
+    margin: 6px 0 10px;
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    background: var(--bg-s);
+}
+
+.md-code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 8px 4px 18px;
+    border-bottom: 1px solid var(--bd);
+}
+
+.md-code-lang {
+    font-size: 12px;
+    color: var(--tx-t);
+}
+
+.md-copy {
+    padding: 3px 10px;
+    border: none;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--tx-s);
+    font-size: 12px;
+    cursor: pointer;
+    transition:
+        background-color 0.15s var(--ease-smooth),
+        color 0.15s var(--ease-smooth);
+}
+
+.md-copy:hover {
+    background: var(--accent-soft);
+    color: var(--tx-p);
+}
+
+.md-code pre {
+    margin: 0;
+    padding: 14px 18px;
+    overflow-x: auto;
+}
+
+.md-code pre code {
+    padding: 0;
+    background: transparent;
+    font-size: 13px;
+    line-height: 1.6;
+    white-space: pre;
+}
+
+/* highlight.js 词法着色，色板取自代码令牌变量 */
+.md-code .hljs-comment,
+.md-code .hljs-quote {
+    color: var(--code-com);
+    font-style: italic;
+}
+
+.md-code .hljs-keyword,
+.md-code .hljs-selector-tag,
+.md-code .hljs-literal,
+.md-code .hljs-section,
+.md-code .hljs-doctag,
+.md-code .hljs-name,
+.md-code .hljs-type {
+    color: var(--code-kw);
+    font-weight: 400;
+}
+
+.md-code .hljs-string,
+.md-code .hljs-regexp,
+.md-code .hljs-addition {
+    color: var(--code-str);
+}
+
+.md-code .hljs-number,
+.md-code .hljs-symbol,
+.md-code .hljs-bullet,
+.md-code .hljs-meta,
+.md-code .hljs-link {
+    color: var(--code-num);
+}
+
+.md-code .hljs-title,
+.md-code .hljs-built_in,
+.md-code .hljs-attr,
+.md-code .hljs-attribute,
+.md-code .hljs-variable,
+.md-code .hljs-template-variable,
+.md-code .hljs-params,
+.md-code .hljs-selector-attr,
+.md-code .hljs-selector-pseudo {
+    color: var(--code-fn);
+}
+
+.md-code .hljs-emphasis {
+    font-style: italic;
+}
+
+.md-code .hljs-strong {
+    font-weight: 600;
+}
+
+.md-code .hljs-deletion {
+    color: var(--er-c);
+}
+
+.md-table-wrap {
+    margin: 6px 0 10px;
+    overflow-x: auto;
+    border-radius: var(--radius-md);
+}
+
+.md-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+
+.md-table th,
+.md-table td {
+    padding: 9px 14px;
+    text-align: left;
+    border-bottom: 1px solid var(--bd);
+}
+
+.md-table th {
+    background: var(--bg-s);
+    color: var(--tx-t);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.md-table tr:last-child td {
+    border-bottom: none;
+}
+
+.md-media {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+/* 折叠块：思考过程与工具步骤 */
+.msg-fold {
+    margin: 4px 0;
+    font-size: 12px;
+}
+
+.msg-fold summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+    max-width: 100%;
+    padding: 3px 8px;
+    border-radius: var(--radius-sm);
+    color: var(--tx-s);
+    cursor: pointer;
+    list-style: none;
+    transition: background-color 0.15s var(--ease-smooth);
+}
+
+.msg-fold summary:hover,
+.msg-fold[open] summary {
+    background: var(--bg-t);
+    color: var(--tx-p);
+}
+
+.msg-fold summary::-webkit-details-marker {
+    display: none;
+}
+
+.msg-fold-caret {
+    flex-shrink: 0;
+    transition: transform 0.15s var(--ease-smooth);
+}
+
+.msg-fold[open] .msg-fold-caret {
+    transform: rotate(90deg);
+}
+
+.msg-fold pre {
+    max-height: 240px;
+    margin: 6px 0 2px;
+    padding: 8px 10px;
+    overflow: auto;
+    border-radius: var(--radius-sm);
+    background: var(--bg-t);
+    color: var(--tx-s);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}

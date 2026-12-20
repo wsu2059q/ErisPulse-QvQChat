@@ -1,0 +1,590 @@
+{
+ "chat_output_rules": {
+  "ja": true,
+  "ru": true,
+  "en": "Casual-chat output rules: no restating, no forced follow-up questions, brief replies in groups (tasks/tools unaffected)",
+  "zh": "闲聊输出规则：禁复述对方上条、禁结尾硬造反问、没把握可只回「？」、群聊短段输出（任务/工具场景不受限）"
+ },
+ "chat_whitelist": {
+  "ja": true,
+  "ru": false,
+  "en": "Whitelisted sessions (used when chat_listen_mode=whitelist): chat_key values such as onebot11:group:123456; prefixes match the platform segment",
+  "zh": "白名单会话列表（chat_listen_mode=whitelist 时生效），填 chat_key（如 onebot11:group:123456），支持前缀匹配平台段"
+ },
+ "compact_every_turns": {
+  "ja": true,
+  "ru": true,
+  "en": "Compact every N turns (0 = auto by token budget)",
+  "zh": "预防性压缩：每 N 轮对话主动压缩一次（0 关闭，仅超阈值时才压缩）"
+ },
+ "compact_input_chars": {
+  "ja": true,
+  "ru": true,
+  "en": "Max chars for merging two summaries",
+  "zh": "压缩请求送入模型的转写最大字符数（0 不截断）"
+ },
+ "compact_model": {
+  "ja": true,
+  "ru": true,
+  "en": "Model for background compaction (pool id); empty = auto pick",
+  "zh": "压缩摘要使用的模型（模型池 id），留空用当前默认模型"
+ },
+ "compact_transcript_chars": {
+  "ja": true,
+  "ru": true,
+  "en": "Max chars of transcript sent to the summarizer",
+  "zh": "压缩时每条历史消息进入转写的最大字符数（0 不截断）"
+ },
+ "context_budget_mode": {
+  "ja": true,
+  "ru": true,
+  "en": "Context budget loading: pack system parts and history by model context window with priority; overflow triggers compaction (0 = off)",
+  "zh": "上下文预算装填：auto 按选中模型的 context_length 装填 / tokens 按下方默认长度装填 / off 关闭（默认，功能灰度中）"
+ },
+ "context_reserve": {
+  "ja": true,
+  "ru": true,
+  "en": "Fraction of the context window reserved for the prompt (0-1)",
+  "zh": "上下文预算保留比例：可用预算 = context_length × 该比例（预留给输出与安全边际）"
+ },
+ "context_strategy": {
+  "ja": true,
+  "ru": true,
+  "en": "Context strategy: compress / truncate / off",
+  "zh": "上下文压缩策略：auto 超限旧轮摘要为要点 / truncate 直接丢弃旧轮 / off 只做工具输出瘦身不压缩历史"
+ },
+ "debounce_group_seconds": {
+  "ja": true,
+  "ru": true,
+  "en": "Aggregation window in seconds for normal group messages; 0 = use aggregate_window",
+  "zh": "普通群消息的聚合窗口（秒）；0 使用 aggregate_window"
+ },
+ "debounce_mention_seconds": {
+  "ja": true,
+  "ru": true,
+  "en": "Debounce window in seconds when @-mentioned or prefix-triggered; 0 = use group window",
+  "zh": "被 @/前缀命中触发时的防抖窗口（秒）：窗口内后续消息并入本次请求；0 使用群聊窗口"
+ },
+ "default_context_length": {
+  "ja": true,
+  "ru": true,
+  "en": "Assumed context length when a model has none on file (tokens)",
+  "zh": "预算模式=tokens 时的默认上下文长度（模型未上报 context_length 时兜底），0 不启用兜底"
+ },
+ "delivery_profiles": {
+  "ja": true,
+  "ru": true,
+  "en": "Per-platform delivery overrides (e.g. {'onebot11': {'max_parts': 3}}; supports prefix wildcards)",
+  "zh": "按平台覆盖投递参数（如 {\\"
+ },
+ "docs_builtin": {
+  "ja": true,
+  "ru": false,
+  "en": "Built-in ErisPulse docs search: registers search_erispulse_docs so the agent verifies APIs instead of guessing",
+  "zh": "内置 ErisPulse 文档检索：注册 search_erispulse_docs 等工具，AI 写模块/查 API 时先查证文档"
+ },
+ "embedding_model": {
+  "ja": true,
+  "ru": false,
+  "en": "Embedding model, e.g. text-embedding-3-small; empty = the model in provider config",
+  "zh": "向量模型名，如 text-embedding-3-small；留空用向量服务配置里的 model"
+ },
+ "embedding_provider": {
+  "ja": true,
+  "ru": true,
+  "en": "Embedding provider JSON: base_url / api_key / model, OpenAI-compatible /v1/embeddings",
+  "zh": "向量服务配置 JSON：base_url / api_key / model，OpenAI 兼容 /v1/embeddings"
+ },
+ "facts_extract": {
+  "ja": true,
+  "ru": true,
+  "en": "Facts extracted per compaction (0 = off)",
+  "zh": "对话中自动抽取长期事实要点（用户偏好/约定等），注入后续会话"
+ },
+ "facts_max": {
+  "ja": true,
+  "ru": true,
+  "en": "Max stored facts per session",
+  "zh": "每会话保留的事实要点条数上限（超限保最新）"
+ },
+ "file_max_download_mb": {
+  "ja": true,
+  "ru": false,
+  "en": "download_file per-file size limit (MB)",
+  "zh": "download_file 单文件大小上限（MB）"
+ },
+ "file_tools_enabled": {
+  "ja": true,
+  "ru": false,
+  "en": "Workspace sandbox file tools (list/read/write/delete/download/zip + send_message file_path): all file activity stays inside the session workspace; sensitive names (*.env/*.db/config*) are read-denied; everything audited",
+  "zh": "文件工作区沙箱工具（list/read/write/delete/download/zip + send_message file_path）：所有文件活动框死在本会话工作区内，敏感名（*.env/*.db/config*）拒绝读取，全部走审计"
+ },
+ "forward_exclude_trace": {
+  "ja": true,
+  "ru": true,
+  "en": "Merged-forward cards skip the execution-trace node (conclusion-only cards; trace still on the web)",
+  "zh": "合并转发卡不生成「执行过程」工具节点（纯结论卡片，过程仍可在网页端查看）"
+ },
+ "forward_min_messages": {
+  "ja": true,
+  "ru": true,
+  "en": "Minimum AI segments before a reply is packed as merged-forward (0 disables auto-pack)",
+  "zh": "合并转发的最小 AI 发言段数：本次运行中 AI 的回复达到该段数才打包合并卡（0 关闭自动合并，仍可用 [[转发]] 强制）"
+ },
+ "forward_platforms": {
+  "ja": true,
+  "ru": true,
+  "en": "Platforms allowed to merge-forward (wildcard * or prefix, e.g. onebot*); * = all",
+  "zh": "允许合并转发的平台（支持通配 * 与前缀，如 onebot*）；* 表示全部"
+ },
+ "forward_structure_aware": {
+  "ja": true,
+  "ru": true,
+  "en": "Structure-aware merge-forward: only pack replies with enough code/tables/lists; plain chats are sent directly",
+  "zh": "结构感知合并转发：代码块/表格/列表占比达标的回复才打包转发，纯寒暄多段直发"
+ },
+ "group_isolation": {
+  "ja": true,
+  "ru": true,
+  "en": "Isolate group chats per member: each member gets a private context of group history",
+  "zh": "群聊按成员隔离会话：每个成员独立上下文/人格/记忆，默认关闭"
+ },
+ "humanize_budget_seconds": {
+  "ja": true,
+  "ru": true,
+  "en": "Total response budget per reply in seconds; on overrun degrade typing delay then merge segments; 0 disables",
+  "zh": "单次回复总响应预算（秒，防抖+生成+打字延迟）：超时按 延迟减半→归零→多条合并为一条 降级，话一定说完只是放弃节奏；0 关闭"
+ },
+ "humanize_echo_filter": {
+  "ja": true,
+  "ru": true,
+  "en": "Drop the adapter echoing back our own outbound messages (prevents self-triggering)",
+  "zh": "丢弃适配器回投的自身出站消息（防回声在防抖窗口内触发二次决策）"
+ },
+ "humanize_filter_enabled": {
+  "ja": true,
+  "ru": true,
+  "en": "Reply filter: re-answer once when restating the user, trim long replies, strip forced trailing questions",
+  "zh": "输出过滤器：复述对方上条时重答一次；句数超限按句号截断；结尾硬造反问去掉（失败不阻塞发送）"
+ },
+ "humanize_filter_max_sentences": {
+  "ja": true,
+  "ru": true,
+  "en": "Max sentences per reply in the filter (0 disables sentence and parrot checks)",
+  "zh": "输出过滤器：单次回复句数上限，超出按句号边界截断（0 关闭句数与复述检测）"
+ },
+ "humanize_interrupt": {
+  "ja": true,
+  "ru": true,
+  "en": "Hard interrupt: strong signals cancel unsent segments mid-send; the new message is handled first",
+  "zh": "硬打断：上一轮回复还没发完时，收到强信号立即丢弃未发短句，新消息优先处理（已发出的句子不撤）"
+ },
+ "humanize_interrupt_signals": {
+  "ja": true,
+  "ru": true,
+  "en": "Interrupt signals: mention / reply / burst / urge",
+  "zh": "硬打断信号：mention=被@ reply=引用回复 burst=同一人10秒内连发 urge=催促词"
+ },
+ "humanize_recall_interval_hours": {
+  "ja": true,
+  "ru": true,
+  "en": "Minimum hours between memory callbacks per user (0 disables the hint)",
+  "zh": "「记得你」记忆回捞提示的最小间隔（小时/用户，0 关闭该提示；相关记忆本身仍正常注入）"
+ },
+ "humanize_recall_message": {
+  "ja": true,
+  "ru": true,
+  "en": "Correction words (recall/typo/wrong) also delete the bot's previous message when supported",
+  "zh": "打断信号含纠错词（撤回/说错/发错）时，主动撤回机器人上一条消息（平台需支持 delete_msg，失败静默）"
+ },
+ "humanize_recall_on_cold_only": {
+  "ja": true,
+  "ru": true,
+  "en": "Recall hints only on user-initiated turns — never on tasks or scheduled runs",
+  "zh": "回捞提示仅在对方先发起对话的回合出现，任务/定时触发的回合不提旧事"
+ },
+ "identity_note_other_agents": {
+  "ja": true,
+  "ru": true,
+  "en": "System note that other bots/agents in the group are not you, so their messages are not claimed",
+  "zh": "系统提示注入「群内其他智能体不是你」认知条款，防止认领别人的发言"
+ },
+ "interrupt_mode": {
+  "ja": true,
+  "ru": true,
+  "en": "Behavior when a new message arrives mid-reply: queue / cancel",
+  "zh": "任务运行中来新消息的处理：queue 新消息排队、当前任务后台继续（推荐）/ interrupt 取消当前任务、新消息带中断上下文重新开始"
+ },
+ "kb_auto_inject": {
+  "ja": true,
+  "ru": true,
+  "en": "Auto-inject relevant knowledge base entries into the system prompt",
+  "zh": "对话时自动检索知识库相关片段注入系统提示"
+ },
+ "kb_chunk_overlap": {
+  "ja": true,
+  "ru": true,
+  "en": "Overlap between adjacent chunks in characters",
+  "zh": "知识库相邻分块的重叠字符数"
+ },
+ "kb_chunk_size": {
+  "ja": true,
+  "ru": true,
+  "en": "Knowledge base chunk size in characters",
+  "zh": "知识库条目检索分块的目标字符数"
+ },
+ "kb_cooldown_min": {
+  "ja": true,
+  "ru": true,
+  "en": "Default cooldown minutes between two injections of the same entry",
+  "zh": "世界书条目新添加时的默认触发冷却分钟数（冷却期内不再注入，条目级 cooldown_min 可覆盖；0 不冷却）"
+ },
+ "kb_top_k": {
+  "ja": true,
+  "ru": true,
+  "en": "Max semantic-search hits injected per turn",
+  "zh": "自动注入的知识库片段数上限"
+ },
+ "kb_trigger_window": {
+  "ja": true,
+  "ru": true,
+  "en": "Recent messages scanned for lorebook triggers",
+  "zh": "世界书触发扫描的最近消息条数（含本次消息）"
+ },
+ "kb_triggers_enabled": {
+  "ja": true,
+  "ru": true,
+  "en": "Lorebook trigger injection on (keywords appearing in chat inject entries)",
+  "zh": "世界书触发注入：条目配置 triggers 关键词后，最近对话命中即注入该条目（SillyTavern World Info 模式，与检索注入并存）"
+ },
+ "keep_ratio": {
+  "ja": true,
+  "ru": true,
+  "en": "Compression keep ratio (0-1): how much recent context to retain when compressing",
+  "zh": "压缩时保留最近对话的比例（0.1-0.5），其余轮次被摘要或丢弃"
+ },
+ "max_context_turns": {
+  "ja": true,
+  "ru": true,
+  "en": "Max recent turns carried into the prompt (0 = all)",
+  "zh": "每请求最多携带最近 N 轮对话（发送级裁剪，不修改存储历史），0 不限"
+ },
+ "max_delay": {
+  "ja": true,
+  "ru": true,
+  "en": "Maximum delay between segments (seconds)",
+  "zh": "单段发送延迟上限（秒）"
+ },
+ "max_parts": {
+  "ja": true,
+  "ru": false,
+  "en": "Max segments per reply",
+  "zh": "分段发送条数上限（超出的段落合并）"
+ },
+ "min_delay": {
+  "ja": true,
+  "ru": true,
+  "en": "Minimum delay between segments (seconds)",
+  "zh": "单段发送延迟下限（秒）"
+ },
+ "no_forward_platforms": {
+  "ja": true,
+  "ru": true,
+  "en": "Platforms banned from merge-forward (overrides the whitelist)",
+  "zh": "禁止合并转发的平台黑名单（命中即使支持也不合并，优先级高于白名单）"
+ },
+ "notice_types": {
+  "ja": true,
+  "ru": false,
+  "en": "Notice types allowed to wake the AI (empty = inbox only). Use detail_type, sub_type, or detail:sub, e.g. poke / group_member_increase / notify:poke; platform-specific types (e.g. onebot11_poke) accept short or full names",
+  "zh": "可唤醒 AI 的通知类型白名单（默认空=只入箱不唤醒）。填 detail_type、sub_type 或 detail:sub，如 poke / group_member_increase / notify:poke；平台私有类型（如 onebot11_poke）填短名或全名均可"
+ },
+ "notify_on_passive_failure": {
+  "ja": true,
+  "ru": true,
+  "en": "Also reply error details when passively triggered tasks fail; off by default (log only)",
+  "zh": "被动触发的任务（如插件插话）失败时也在群里回复错误详情；默认关闭只记日志，避免错误刷屏"
+ },
+ "opening_enabled": {
+  "ja": true,
+  "ru": true,
+  "en": "Send a persona opening line on first contact of a new session (random one; never on Dashboard)",
+  "zh": "新会话首次接触时自动发送人格开场白（随机一条；Dashboard 平台不触发）"
+ },
+ "opening_max_len": {
+  "ja": true,
+  "ru": true,
+  "en": "Max characters per opening line (truncated beyond)",
+  "zh": "开场白单条最大字符数（超出截断）"
+ },
+ "opening_on_reset": {
+  "ja": true,
+  "ru": true,
+  "en": "/qvq session reset also clears the opening-sent flag so the opening is sent again next turn",
+  "zh": "/qvq session reset 重置会话时同时清除开场白已发标记，下次对话重新发送开场白"
+ },
+ "opening_on_seed": {
+  "ja": true,
+  "ru": true,
+  "en": "Also send the opening when cold-start history backfill happens (off by default)",
+  "zh": "冷启动历史回填发生时也发送开场白（默认关闭：回填说明已有过对话，不再打招呼）"
+ },
+ "participation_cooldown_seconds": {
+  "ja": true,
+  "ru": true,
+  "en": "Minimum seconds between speeches in the same group (0 = unlimited)",
+  "zh": "同群两次发言的最小间隔秒数（0 不限），冷却期内不再插话"
+ },
+ "participation_enabled": {
+  "ja": true,
+  "ru": true,
+  "en": "Group participation: ask ecosystem plugins whether to chime in when not @-ed (off by default)",
+  "zh": "群聊参与决策：未被 @/前缀命中时问询生态插件的 qvq_decision 服务判断是否插话（默认关闭，需自行开启）"
+ },
+ "participation_groups": {
+  "ja": true,
+  "ru": true,
+  "en": "Group whitelist for participation decisions (empty = all groups)",
+  "zh": "参与决策生效的群白名单（群号或 platform:group:gid，支持通配），留空表示全部群"
+ },
+ "participation_groups_exclude": {
+  "ja": true,
+  "ru": true,
+  "en": "Groups excluded from participation decisions (overrides whitelist)",
+  "zh": "参与决策排除的群黑名单，优先级高于白名单"
+ },
+ "participation_hourly_limit": {
+  "ja": true,
+  "ru": true,
+  "en": "Max bot speeches per group per hour (0 = unlimited)",
+  "zh": "每群每小时机器人主动发言上限（插话+主动开口，0 不限），超出后本小时静默"
+ },
+ "participation_proactive_daily_limit": {
+  "ja": true,
+  "ru": true,
+  "en": "Global daily cap for proactive speak (interjections don't count)",
+  "zh": "全局每日主动发言（speak 服务）上限（0 不限），插话不计入"
+ },
+ "pending_send_max": {
+  "ja": true,
+  "ru": true,
+  "en": "Max entries per session in the failed-send queue (FIFO eviction)",
+  "zh": "发送失败待重发队列每会话上限（FIFO 淘汰）"
+ },
+ "profile_consolidate_hours": {
+  "ja": true,
+  "ru": true,
+  "en": "Profile consolidation interval in hours (0 disables)",
+  "zh": "画像固化定时任务间隔（小时），0 关闭定时固化"
+ },
+ "profile_decay_days": {
+  "ja": true,
+  "ru": true,
+  "en": "Trait decay days: unreinforced entries are dropped after this many days (0 disables)",
+  "zh": "画像特点衰减天数：超过该天数未被任何会话新事实强化的条目淘汰（0 关闭衰减）"
+ },
+ "profile_enabled": {
+  "ja": true,
+  "ru": true,
+  "en": "Cross-session user profile: aggregates facts into traits/preferences injected into the system prompt",
+  "zh": "跨会话用户画像：定时聚合该用户各会话 facts/长期记忆，提炼为 traits/preferences 并注入系统提示"
+ },
+ "profile_inject": {
+  "ja": true,
+  "ru": true,
+  "en": "Max profile lines injected into the system prompt",
+  "zh": "注入系统提示的画像条数上限"
+ },
+ "profile_max": {
+  "ja": true,
+  "ru": true,
+  "en": "Max entries per profile category (oldest dropped beyond)",
+  "zh": "画像每类（特点/偏好/事实）条数上限，超限保最新"
+ },
+ "recovery_enabled": {
+  "ja": true,
+  "ru": false,
+  "en": "Auto-resume interrupted replies after a restart",
+  "zh": "实例重启后自动恢复被中断的回复"
+ },
+ "recovery_min_age": {
+  "ja": true,
+  "ru": true,
+  "en": "Only marks older than this many seconds are recovered (guards against false positives)",
+  "zh": "标记距今超过该秒数才恢复（防误判正常在跑）"
+ },
+ "replay_on_boot": {
+  "ja": true,
+  "ru": true,
+  "en": "Replay the failed-send queue on startup",
+  "zh": "启动时重放发送失败队列"
+ },
+ "reply_split": {
+  "ja": true,
+  "ru": true,
+  "en": "Plain-chat splitting: paragraph = split by blank lines to mimic human rhythm / off = single message; tool tasks always merge-forward",
+  "zh": "纯对话分段回复：paragraph 按空行/段落切段连发模拟真人节奏 / off 单条发送；工具任务始终合并转发不分段"
+ },
+ "retry_delay": {
+  "ja": true,
+  "ru": true,
+  "en": "Retry backoff base in seconds (exponential)",
+  "zh": "重试退避基数（秒），指数递增"
+ },
+ "routing_enabled": {
+  "ja": true,
+  "ru": true,
+  "en": "Difficulty-aware model routing (experimental, off by default): picks cheap/balanced/strong models by the first user message; applies only to chats without explicit model/preference/capability filter",
+  "zh": "难度感知模型路由（实验性，默认关闭）：按本轮首条用户消息的难度自动选择便宜/均衡/高质量模型（寒暄短句走便宜、含代码或长分析走高质量）；仅对未显式指定模型/偏好/能力过滤的对话生效"
+ },
+ "routing_ttl": {
+  "ja": true,
+  "ru": true,
+  "en": "Seconds a difficulty grade is cached per session (0 = grade every message)",
+  "zh": "难度分级结果的会话内缓存秒数：同会话短时间连续消息复用上次分级（0 表示不缓存，每条独立分级）"
+ },
+ "scene_platform_prefix": {
+  "ja": true,
+  "ru": true,
+  "en": "Prefix the scene description with the platform name",
+  "zh": "会话场景说明附带平台名（如 平台：onebot11）"
+ },
+ "security_level": {
+  "ja": true,
+  "ru": true,
+  "en": "Computer level: strict read-only+confirm / standard allowlist+confirm / permissive audited",
+  "zh": "电脑操作安全级别：strict 只读+确认 / standard 白名单+危险确认 / permissive 放开但审计"
+ },
+ "self_config": {
+  "ja": true,
+  "ru": true,
+  "en": "Let the agent manage its own model pool, MCP servers and settings via admin-only tools",
+  "zh": "允许智能体自我配置：注册 manage_models / manage_mcp / manage_config 工具（仅管理员可用），配套内置技能教它怎么用；关闭即全部下线"
+ },
+ "send_retry": {
+  "ja": true,
+  "ru": true,
+  "en": "Retries for failed sends (timeout/network errors)",
+  "zh": "发送失败（超时/网络类错误）重试次数"
+ },
+ "sentence_max": {
+  "ja": true,
+  "ru": true,
+  "en": "Max characters per sentence segment",
+  "zh": "句级切分时每段打包的字数上限"
+ },
+ "sentence_split": {
+  "ja": true,
+  "ru": true,
+  "en": "Split replies into short sentences like a real person",
+  "zh": "段内超长时按句切分（拟人节奏，关闭则仅按段落切分）"
+ },
+ "skill_dev": {
+  "ja": true,
+  "ru": false,
+  "en": "Module development: enables the erispulse-dev skill and the reload_module hot-reload tool (admins only)",
+  "zh": "模块开发能力：启用内置 erispulse-dev 技能（开发流程/约定）与 reload_module 热加载工具（仅管理员）"
+ },
+ "skill_induct": {
+  "ja": true,
+  "ru": true,
+  "en": "After novel multi-step tasks, the model may save the approach as a reusable skill on request",
+  "zh": "技能自动习得：注册 save_skill 工具并在系统提示中说明——用户要求\\"
+ },
+ "split_delay": {
+  "ja": true,
+  "ru": true,
+  "en": "Base delay between split segments (seconds)",
+  "zh": "分段回复每段之间的间隔秒数"
+ },
+ "split_jitter": {
+  "ja": true,
+  "ru": true,
+  "en": "Random jitter ratio for split delays (0-1)",
+  "zh": "段间延迟随机抖动幅度（0-1，模拟输入停顿）"
+ },
+ "split_min_length": {
+  "ja": true,
+  "ru": true,
+  "en": "Minimum total length before splitting kicks in",
+  "zh": "分段回复的最小触发长度（字符），低于此值单条发送"
+ },
+ "summary_cap": {
+  "ja": true,
+  "ru": true,
+  "en": "Max characters of a session summary",
+  "zh": "每会话历史摘要的字符总量上限，超过时触发合并压缩"
+ },
+ "task_models": {
+  "ja": true,
+  "ru": true,
+  "en": "Per-task model override (JSON, e.g. {'compact': 'provider:model'}); falls back to capability filter / cost preference / pool order",
+  "zh": "按任务类别指定模型（JSON，如 {\\"
+ },
+ "task_use_cron_module": {
+  "ja": true,
+  "ru": false,
+  "en": "Delegate cron tasks to ErisPulse-Cron when installed",
+  "zh": "装有 ErisPulse-Cron 时把 cron 任务交给它托管"
+ },
+ "token_estimator": {
+  "ja": true,
+  "ru": true,
+  "en": "Token estimator: estimate / tiktoken / cjk",
+  "zh": "token 估算器：留空用启发式（中文≈1字1token、其余≈4字符1token）；tiktoken 按精确编码计数（需自行安装 tiktoken 依赖，未安装自动回退启发式）"
+ },
+ "tool_output_keep": {
+  "ja": true,
+  "ru": true,
+  "en": "Characters of tool output kept in history (older content truncated)",
+  "zh": "历史中旧工具输出的保留字符数，超出截断瘦身（0 关闭）"
+ },
+ "tool_self_heal": {
+  "ja": true,
+  "ru": true,
+  "en": "Inject an error digest after the same tool fails twice so the model can fix arguments and retry",
+  "zh": "工具自愈：同一工具连续两次调用失败时向模型注入一条修正提示（含错误摘要），让它自行调整参数重试；调用成功即重置计数"
+ },
+ "tools_fallback": {
+  "ja": true,
+  "ru": true,
+  "en": "When no model supports tool calls: strip = remove tools and note it / strict = raise / off = send tools anyway",
+  "zh": "池中无支持工具调用的模型时的降级：strip 去掉工具并在提示词中说明（默认，保证必答）/ strict 直接报错 / off 照常携带工具"
+ },
+ "total_delay_cap": {
+  "ja": true,
+  "ru": false,
+  "en": "Total pacing delay cap per reply (seconds)",
+  "zh": "整条回复分段总延迟上限（秒），超出按比例压缩"
+ },
+ "typing_speed": {
+  "ja": true,
+  "ru": true,
+  "en": "Typing delay per character (seconds); 0 disables pacing",
+  "zh": "拟人打字速度（字/秒），决定段间延迟时长"
+ },
+ "user_rate_limit": {
+  "ja": true,
+  "ru": true,
+  "en": "Per-user messages per minute in groups (0 = unlimited; admins exempt)",
+  "zh": "群聊每用户每分钟触发上限（滑动窗口，0 不限，管理员豁免），超限静默丢弃并至多提示一次"
+ },
+ "web_search_engine": {
+  "ja": true,
+  "ru": false,
+  "en": "web_search engine: bing (default, direct in China) / baidu / sogou / so360 / duckduckgo; falls back in order bing→baidu→sogou→duckduckgo on failure or empty results",
+  "zh": "web_search 搜索源：bing（默认，国内直连）/ baidu / sogou / so360 / duckduckgo；首选失败或无结果时自动按 bing→baidu→sogou→duckduckgo 兜底"
+ },
+ "web_search_results": {
+  "ja": true,
+  "ru": false,
+  "en": "Number of web_search results",
+  "zh": "web_search 返回结果条数"
+ },
+ "web_tools_enabled": {
+  "ja": true,
+  "ru": false,
+  "en": "Built-in web tools: registers web_search (DuckDuckGo) and web_fetch (page to text)",
+  "zh": "内置联网工具：注册 web_search（DuckDuckGo 搜索）与 web_fetch（网页转文本）"
+ }
+}

@@ -1,0 +1,9 @@
+.assetsignore
+build.sh
+serve_dev.py
+mock_backend.py
+wrangler.jsonc
+node_modules/
+__pycache__/
+.wrangler/
+site/

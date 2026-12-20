@@ -1,0 +1,1 @@
+import{Gt as e,Jt as t,an as n,cn as r,qt as i,z as a}from"./index-D2dgOpHc.js";async function o(o){let s=await n(`/api/qvq/sessions/create`,`POST`,{});return!r(s)||!s.chat_key?(e(String(s?.error??`HTTP ${s?.__http}`),`er`),!1):(a(s.chat_key,o),t(i(s.chat_key)),!0)}export{o as t};
