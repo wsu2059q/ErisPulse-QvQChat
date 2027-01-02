@@ -552,4 +552,35 @@ STRINGS: dict[str, dict[str, str]] = {
         "ja": "要確認",
         "ru": "требует внимания",
     },
+
+    "cmd_home_group_count": {
+        "zh-CN": "{count} 条命令",
+        "zh-TW": "{count} 條指令",
+        "en": "{count} commands",
+        "ja": "{count} コマンド",
+        "ru": "{count} команд",
+    },
+    "cmd_result_notice": {"zh-CN": "提示", "zh-TW": "提示", "en": "Notice", "ja": "案内", "ru": "Подсказка"},
+    "cmd_result_failed": {"zh-CN": "失败", "zh-TW": "失敗", "en": "Failed", "ja": "失敗", "ru": "Ошибка"},
+    "quota_self_label": {
+        "zh-CN": "我的今日用量",
+        "zh-TW": "我的今日用量",
+        "en": "My usage today",
+        "ja": "自分の今日の使用量",
+        "ru": "Моё сегодня",
+    },
+    "quota_global_label": {
+        "zh-CN": "全局今日",
+        "zh-TW": "全域今日",
+        "en": "Global today",
+        "ja": "全体の今日",
+        "ru": "Всего сегодня",
+    },
+    "quota_calls_hint": {
+        "zh-CN": "{calls:,} 次调用",
+        "zh-TW": "{calls:,} 次呼叫",
+        "en": "{calls:,} calls",
+        "ja": "{calls:,} 回",
+        "ru": "{calls:,} вызовов",
+    },
 }

@@ -16,8 +16,17 @@ def _schema() -> dict:
             "title": {"type": "string", "description": "Optional card title"},
             "components": {
                 "type": "array",
-                "description": "A2UI node tree; usually one card or column at the top level",
-                "items": {"type": "object"},
+                "description": "A2UI node list; usually one card or column at the top level",
+                "items": {
+                    "type": "object",
+                    "description": "Flat node: a required \"type\" plus its sibling fields",
+                    "properties": {
+                        "type": {
+                            "type": "string",
+                            "enum": ["card", "row", "column", "text", "badge", "divider", "image", "progress", "table", "button", "form"],
+                        }
+                    },
+                },
             },
         },
         "required": ["components"],
@@ -64,7 +73,11 @@ def register(registry: ToolRegistry, main: Any) -> None:
             description=(
                 "Render an interactive A2UI card natively in the Dashboard chat (not Markdown). Use it when "
                 "choices, forms, confirmations, progress or a compact status card help the user. "
-                "components is a list of nodes: card {title?, subtitle?, children}; row/column {children}; "
+                "components is a list of nodes. EVERY node is one flat object whose required \"type\" names the "
+                "node and whose other fields sit next to it, never nested under the type name. Example: "
+                "[{\"type\":\"card\",\"title\":\"Title\",\"children\":[{\"type\":\"text\",\"text\":\"Body\"},"
+                "{\"type\":\"button\",\"label\":\"Go\",\"prompt\":\"go on\",\"variant\":\"primary\"}]}]. "
+                "Node fields: card {title?, subtitle?, children}; row/column {children}; "
                 "text {text, variant?=body|title|subtitle|caption|code, tone?=default|muted|ok|warn|error|info}; "
                 "badge {text, tone?}; divider {}; image {src, alt?, height?}; progress {value 0-100, label?}; "
                 "table {columns:[string], rows:[[string]], caption?}; "

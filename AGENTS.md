@@ -5,7 +5,7 @@
 你必须遵守以下规则：
 
 ## 代码修改
-- 1. 修改源代码时必须确认上下游正常：SDK（`ErisPulse>=2.8.0`）、伴侣插件（QvQStalker / QvQMemes）、Dashboard
+- 1. 修改源代码时必须确认上下游正常：SDK（`ErisPulse>=2.12.1`）、伴侣插件（QvQStalker / QvQMemes）、Dashboard
 - 2. docstring 与注释遵循 SDK `docs/zh-CN/styleguide/docstring.md`：模块 docstring 写模块名与功能；公共类与方法写 `:param:` / `:return:` / `:raises:`；内部成员标注 `{!--< internal-use >!--}`
 - 3. 注释只写客观事实（代码做什么、契约与外部约束是什么）。不写设计缘由、背景故事、决策过程、改动动机，不写"我们 / 本脚本"式叙述，不引用历史事故、工单号与迭代过程。既有解释性注释随触碰到的文件一并清理；混合注释只保留事实部分
 - 4. 行为参数（超时、重试、冷却、上限、阈值）定义在 `QvQChat/core/constants.py`（内核）或 `QvQChat/constants.py`（模块其余部分），注明使用位置与修改影响；实现文件不写裸数字

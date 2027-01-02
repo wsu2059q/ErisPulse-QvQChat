@@ -26,7 +26,7 @@ Message / request -> Trigger & permissions -> Context -> Model & tools -> Reply 
 
 ## Installation
 
-Requires Python 3.11+, ErisPulse 2.8.0+, a platform adapter, and an OpenAI-compatible model.
+Requires Python 3.11+, ErisPulse 2.12.1+, a platform adapter, and an OpenAI-compatible model.
 
 ```bash
 epsdk install ErisPulse-QvQChat
@@ -53,9 +53,9 @@ Private data does not enter group replies by default. Conversation settings cont
 
 [Online demo with mock data](https://qvqdemo.erisdev.com)
 
-<img src=".github/assets/chat-en.png" width="860" alt="Conversation" />
+<img src="https://raw.githubusercontent.com/wsu2059q/ErisPulse-QvQChat/v5/.github/assets/chat-en.png" width="860" alt="Conversation" />
 
-<img src=".github/assets/overview-en.png" width="860" alt="Overview" />
+<img src="https://raw.githubusercontent.com/wsu2059q/ErisPulse-QvQChat/v5/.github/assets/overview-en.png" width="860" alt="Overview" />
 
 ## Extensions and documentation
 

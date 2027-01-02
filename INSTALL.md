@@ -39,7 +39,7 @@ pip install ErisPulse-QvQChat
 要求：
 
 - Python 3.11+
-- ErisPulse >= 2.8.0（生态服务桥与交互会话依赖 2.8 的 `module.services` / `interaction`）
+- ErisPulse >= 2.12.1（配置保存与自配置工具依赖 2.12.1 引入的 `dict_to_dataclass` / `validate_config`；生态服务桥依赖 `module.services`）
 - 至少一个平台适配器（如 `epsdk install ErisPulse-OneBotAdapter`）
 
 ### 首次配置

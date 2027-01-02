@@ -1,7 +1,7 @@
 {
   "name": "qvqchat-console",
   "private": true,
-  "version": "5.0.0-dev.25",
+  "version": "5.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

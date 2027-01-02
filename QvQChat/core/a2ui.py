@@ -26,6 +26,7 @@ A2UI_MAX_TABLE_ROWS = 60
 A2UI_MAX_COLUMNS = 10
 A2UI_MAX_FIELDS = 12
 A2UI_MAX_OPTIONS = 30
+A2UI_MAX_ERRORS = 5
 
 _FIELD_ID: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,31}$")
 _PLACEHOLDER: Final[re.Pattern[str]] = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
@@ -114,23 +115,65 @@ def _prompt(value: Any, what: str, fields: set[str]) -> str:
     return text
 
 
-def _children(raw: Any, depth: int, counter: list[int], where: str) -> list[dict[str, Any]]:
-    """规范化子节点列表
+def _unwrap_node(raw: Mapping[str, Any]) -> Mapping[str, Any]:
+    """识别类型名作键与 component 包装两种等价写法，返回带显式 type 的节点
 
-    :param raw: [Any] 原始 children
-    :param depth: [int] 当前嵌套深度
+    :param raw: [Mapping[str, Any]] 原始节点
+    :return: [Mapping[str, Any]] 带显式 type 的节点
+    """
+    if raw.get("type"):
+        return raw
+    component = raw.get("component")
+    if isinstance(component, Mapping):
+        return _unwrap_node(component)
+    typed = [key for key, value in raw.items() if key in _NODE_TYPES and isinstance(value, Mapping)]
+    if len(typed) == 1:
+        return {**dict(raw[typed[0]]), "type": typed[0]}
+    return raw
+
+
+def _join_errors(errors: list[str]) -> str:
+    """合并同级节点的错误信息
+
+    :param errors: [list[str]] 各节点的错误文本
+    :return: str 最多列出 A2UI_MAX_ERRORS 条的错误文本
+    """
+    shown = errors[:A2UI_MAX_ERRORS]
+    text = "; ".join(shown)
+    if len(errors) > len(shown):
+        text += f"; (+{len(errors) - len(shown)} more)"
+    return text
+
+
+def _children(raw: Any, depth: int, counter: list[int], where: str, field: str = "children") -> list[dict[str, Any]]:
+    """规范化同级节点列表并汇总全部错误
+
+    :param raw: [Any] 原始节点列表
+    :param depth: [int] 当前嵌套深度，子节点按 depth + 1 计
     :param counter: [list[int]] 全局组件计数（单元素列表）
-    :param where: [str] 父节点路径
-    :return: list[dict[str, Any]] 规范化后的子节点
-    :raises ValueError: 不是列表或数量超限时抛出
+    :param where: [str] 父节点路径，顶层传空串
+    :param field: [str] 列表字段名 (默认: children)
+    :return: list[dict[str, Any]] 规范化后的节点
+    :raises ValueError: 不是列表、数量超限或任一节点不合法时抛出
     """
     if raw is None:
         return []
+    label = f"{where}.{field}" if where else field
     if not isinstance(raw, list):
-        raise ValueError(f"{where}.children must be a list")
+        raise ValueError(f"{label} must be a list")
     if len(raw) > A2UI_MAX_CHILDREN:
-        raise ValueError(f"{where}.children exceeds {A2UI_MAX_CHILDREN} items")
-    return [_node(item, depth + 1, counter, f"{where}.children[{index}]") for index, item in enumerate(raw)]
+        raise ValueError(f"{label} exceeds {A2UI_MAX_CHILDREN} items")
+    nodes: list[dict[str, Any]] = []
+    errors: list[str] = []
+    for index, item in enumerate(raw):
+        path = f"{where}.{field}[{index}]" if where else f"{field}[{index}]"
+        try:
+            nodes.append(_node(item, depth + 1, counter, path))
+        except ValueError as e:
+            errors.append(str(e))
+    if errors:
+        raise ValueError(_join_errors(errors))
+    return nodes
 
 
 def _field(raw: Any, where: str, ids: set[str]) -> dict[str, Any]:
@@ -214,6 +257,7 @@ def _node(raw: Any, depth: int, counter: list[int], where: str) -> dict[str, Any
     """
     if not isinstance(raw, Mapping):
         raise ValueError(f"{where} must be an object")
+    raw = _unwrap_node(raw)
     if depth >= A2UI_MAX_DEPTH:
         raise ValueError(f"A2UI nesting exceeds {A2UI_MAX_DEPTH} levels")
     counter[0] += 1
@@ -221,8 +265,16 @@ def _node(raw: Any, depth: int, counter: list[int], where: str) -> dict[str, Any
         raise ValueError(f"surface exceeds {A2UI_MAX_COMPONENTS} components")
     kind = str(raw.get("type") or "").strip().lower()
     if kind not in _NODE_TYPES:
-        raise ValueError(f"{where}.type must be one of: {', '.join(sorted(_NODE_TYPES))}")
+        if kind:
+            raise ValueError(f"{where}.type must be one of: {', '.join(sorted(_NODE_TYPES))}")
+        raise ValueError(
+            f'{where} has no "type": write a flat node such as {{"type":"text","text":"hello"}} '
+            f'(types: {", ".join(sorted(_NODE_TYPES))})'
+        )
     path = f"{where}[{kind}]"
+    payload = raw.get(kind)
+    if isinstance(payload, Mapping):
+        raw = {**dict(payload), **{key: value for key, value in raw.items() if key != kind}}
     if kind == "card":
         node: dict[str, Any] = {"type": "card"}
         title = _text(raw.get("title"), f"{path}.title", 120, allow_empty=True)
@@ -343,10 +395,7 @@ def normalize_surface(raw: Any) -> dict[str, Any]:
         raise ValueError("components must be a non-empty list")
     if len(components_raw) > A2UI_MAX_CHILDREN:
         raise ValueError(f"components exceeds {A2UI_MAX_CHILDREN} items")
-    counter = [0]
-    nodes = [
-        _node(item, 0, counter, f"components[{index}]") for index, item in enumerate(components_raw)
-    ]
+    nodes = _children(components_raw, -1, [0], "", "components")
     surface: dict[str, Any] = {"components": nodes}
     if title:
         surface = {"title": title, **surface}

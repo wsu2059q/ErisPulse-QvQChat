@@ -278,11 +278,18 @@ watch(
   display: none;
 }
 
+/* 图标轨道铺半透明底色：内嵌画布透明，图标不直接压在宿主背景上 */
 .shell.embedded .shell-side {
   grid-column: 1;
   grid-row: 1;
   padding: 10px 6px;
   border-right: 1px solid var(--bd);
+  background: color-mix(in srgb, var(--bg-t) 72%, transparent);
+}
+
+.shell.embedded :deep(.side-section.active) {
+  background: var(--accent-soft);
+  box-shadow: none;
 }
 
 .shell.embedded .shell-main {

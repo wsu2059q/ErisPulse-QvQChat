@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-__all__ = ["Card", "CardMetric", "CardRow", "CardSection"]
+__all__ = ["Card", "CardItem", "CardMetric", "CardRow", "CardSection"]
 
 
 @dataclass(frozen=True)
@@ -16,6 +16,8 @@ class CardRow:
     hint: str = ""
     mono: bool = False
     tone: str = ""
+    badge: str = ""
+    badge_tone: str = ""
 
 
 @dataclass(frozen=True)
@@ -30,6 +32,19 @@ class CardMetric:
 
 
 @dataclass(frozen=True)
+class CardItem:
+    """列表项：标题、正文、元信息与尾部胶囊。"""
+
+    title: str
+    body: str = ""
+    meta: str = ""
+    badge: str = ""
+    badge_tone: str = ""
+    mono: bool = False
+    tone: str = ""
+
+
+@dataclass(frozen=True)
 class CardSection:
     """卡片分区。"""
 
@@ -38,6 +53,7 @@ class CardSection:
     metrics: tuple[CardMetric, ...] = ()
     lines: tuple[str, ...] = ()
     note: str = ""
+    items: tuple[CardItem, ...] = ()
 
 
 @dataclass(frozen=True)

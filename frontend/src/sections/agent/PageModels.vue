@@ -161,6 +161,21 @@ function priceOf(model: PoolModel): string {
   return `${fmtCost((cost.input ?? 0) / 1e6)}/${fmtCost((cost.output ?? 0) / 1e6)}`;
 }
 
+/** 模型行元信息：按固定顺序拼接非空分段 */
+function metaOf(provider: Provider, model: PoolModel): string {
+  const rank = rankOf(provider.id, model.id);
+  return [
+    model.context_length ? fmtTokens(model.context_length) : "",
+    model.max_output_tokens ? fmtTokens(model.max_output_tokens) : "",
+    priceOf(model),
+    capsOf(model).join(" · "),
+    model.max_concurrency ? `${t("model_max_conc")} ${model.max_concurrency}` : "",
+    rank ? `#${rank}` : "",
+  ]
+    .filter((part) => part && part !== "-")
+    .join(" · ");
+}
+
 function breakerOf(id: string): Breaker | undefined {
   return breakers.value.find((item) => item.model === id);
 }
@@ -548,16 +563,7 @@ onMounted(load);
                   </span>
                 </div>
                 <div v-if="model.notes" class="row-sub truncate">{{ model.notes }}</div>
-                <div class="row-sub num">
-                  {{ model.context_length ? fmtTokens(model.context_length) : "-" }}
-                  · {{ model.max_output_tokens ? fmtTokens(model.max_output_tokens) : "-" }}
-                  · {{ priceOf(model) }}
-                  <template v-if="capsOf(model).length"> · {{ capsOf(model).join(" · ") }}</template>
-                  <template v-if="model.max_concurrency">
-                    · {{ $t("model_max_conc") }} {{ model.max_concurrency }}
-                  </template>
-                  <template v-if="rankOf(current.id, model.id)"> · #{{ rankOf(current.id, model.id) }}</template>
-                </div>
+                <div class="row-sub num">{{ metaOf(current, model) }}</div>
               </div>
               <div class="row-actions model-actions">
                 <button
@@ -782,6 +788,7 @@ onMounted(load);
 .models-head {
   flex-wrap: wrap;
   gap: 10px;
+  border-bottom: 0;
 }
 
 .models-default {
@@ -890,11 +897,11 @@ onMounted(load);
 
 .models-list {
   gap: 0;
-  padding: 16px 0 0;
+  padding: 4px 0 6px;
 }
 
 .models-list .row-card {
-  padding: 12px 2px;
+  padding: 12px 28px;
   border-radius: 0;
   border-bottom: 1px solid var(--bd);
   background: transparent;

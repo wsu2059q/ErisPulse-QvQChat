@@ -20,7 +20,7 @@ def make_main(**overrides):
     main.rt.rate_notice_shown = {}
     from QvQChat.chat.inbox import INBOX_BOUND_METHODS
 
-    for name in INBOX_BOUND_METHODS:
+    for name in (*INBOX_BOUND_METHODS, "_send_card", "_render_card"):
         static_attr = inspect.getattr_static(Main, name)
         if isinstance(static_attr, staticmethod):
             setattr(main, name, static_attr.__func__)

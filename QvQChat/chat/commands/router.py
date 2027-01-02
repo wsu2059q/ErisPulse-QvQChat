@@ -6,7 +6,7 @@ import difflib
 
 from ..host import ChatHost
 from ...shared import texts
-from ..card_ui import CardRow, CardViews
+from ..card_ui import CardItem, CardRow, CardViews
 from ..cli_parts.common import command_args_text
 from .registry import COMMANDS, GROUPS
 from .spec import Access, CommandGroup, CommandSpec
@@ -87,19 +87,30 @@ class CommandRouterMixin(ChatHost):
 
     async def _command_group(self, event, group: CommandGroup, extra: list[str] | None = None) -> None:
         specs = [spec for spec in COMMANDS if spec.group == group.key and self._command_visible(spec, event)]
-        rows = []
+        items = []
         for spec in specs:
-            parts = [texts.t(spec.desc_key)]
-            if spec.usage and spec.usage != " ".join(spec.path):
-                parts.append(f"/qvq {spec.usage}")
+            badge = ""
+            badge_tone = "neutral"
             if spec.access is Access.ADMIN:
-                parts.append(texts.t("cmd_menu_admin"))
+                badge = texts.t("cmd_menu_admin")
+                badge_tone = "accent"
             elif spec.access is Access.MASTER:
-                parts.append(texts.t("cmd_role_master"))
-            rows.append(CardRow("", spec.name, hint="  ·  ".join(parts), mono=True))
+                badge = texts.t("cmd_role_master")
+                badge_tone = "warn"
+            meta = f"/qvq {spec.usage}" if spec.usage and spec.usage != " ".join(spec.path) else ""
+            items.append(
+                CardItem(
+                    title=spec.name,
+                    body=texts.t(spec.desc_key),
+                    meta=meta,
+                    badge=badge,
+                    badge_tone=badge_tone,
+                    mono=True,
+                )
+            )
         await self._send_card(
             event,
-            CardViews.group(texts.t(group.title_key), texts.t(group.desc_key), tuple(rows)),
+            CardViews.group(texts.t(group.title_key), texts.t(group.desc_key), tuple(items)),
         )
 
     async def _command_help(self, event, args: list[str]) -> None:
@@ -120,16 +131,24 @@ class CommandRouterMixin(ChatHost):
         await self._command_unknown(event, args, None)
 
     async def _command_detail(self, event, spec: CommandSpec) -> None:
-        rows = [CardRow(texts.t("cmd_help_access"), self._command_access_label(spec.access))]
+        rows: tuple[CardRow, ...] = ()
         if spec.usage:
-            rows.append(CardRow(texts.t("cmd_help_usage"), f"/qvq {spec.usage}", mono=True))
+            rows = (CardRow(texts.t("cmd_help_usage"), f"/qvq {spec.usage}", mono=True),)
+        if spec.access is Access.MASTER:
+            badge_tone = "warn"
+        elif spec.access is Access.ADMIN:
+            badge_tone = "accent"
+        else:
+            badge_tone = "neutral"
         await self._send_card(
             event,
             CardViews.detail(
                 eyebrow=texts.t("cmd_help_group_eyebrow"),
                 title=spec.name,
                 subtitle=texts.t(spec.desc_key),
-                rows=tuple(rows),
+                rows=rows,
+                badge=self._command_access_label(spec.access),
+                badge_tone=badge_tone,
                 footer=texts.t("cmd_help_command_footer"),
             ),
         )

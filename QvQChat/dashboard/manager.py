@@ -311,18 +311,27 @@ class DashboardManager(
             pass
         self.sdk.Dashboard.register_view(
             id="QvQChat",
-            title="QvQChat 智能体",
-            title_en="QvQChat Agent",
+            title="QvQChat",
+            title_en="QvQChat",
             titles={
-                "zh": "QvQChat 智能体",
-                "zh-TW": "QvQChat 智慧體",
-                "en": "QvQChat Agent",
-                "ja": "QvQChat エージェント",
-                "ru": "QvQChat Агент",
+                "zh": "QvQChat",
+                "zh-TW": "QvQChat",
+                "en": "QvQChat",
+                "ja": "QvQChat",
+                "ru": "QvQChat",
             },
             icon_svg=ICON_SVG,
             iframe_url="/QvQChat/view",
-            group="group_extensions",
+            group="qvq",
+            group_title="QvQ",
+            group_title_en="QvQ",
+            group_titles={
+                "zh": "QvQ",
+                "zh-TW": "QvQ",
+                "en": "QvQ",
+                "ja": "QvQ",
+                "ru": "QvQ",
+            },
         )
 
     async def _own_token(self) -> str:
@@ -357,7 +366,7 @@ class DashboardManager(
         if self._dashboard_module() is None:
             self.main.logger.warning(
                 "──────────────────────────────────────────────\n"
-                " QvQChat 智能体面板\n"
+                " QvQChat 面板\n"
                 " 访问地址: /QvQChat/view\n"
                 f" 访问令牌: {token}（仅本次完整显示，重载不再重复）\n"
                 " 固定令牌: config 设 view_token 后不再变化\n"
@@ -366,7 +375,7 @@ class DashboardManager(
         else:
             self.main.logger.warning(
                 "──────────────────────────────────────────────\n"
-                " QvQChat 智能体面板（经 /Dashboard 免令牌进入）\n"
+                " QvQChat 面板（经 /Dashboard 免令牌进入）\n"
                 " 独立地址: /QvQChat/view\n"
                 f" 访问令牌: {masked}（已脱敏）\n"
                 " 完整令牌: 存储 QvQChat:auth_token 或 config 的 view_token\n"

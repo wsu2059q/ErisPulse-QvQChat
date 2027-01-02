@@ -316,6 +316,8 @@ const messages: Record<string, string> = {
     chat_clear: "Clear session",
     chat_clear_confirm: "Clear the context of this session?",
     chat_copy: "Copy",
+    chat_copy_context: "Copy context",
+    chat_copy_context_reply: "Reply",
     chat_user: "User",
     chat_bot_sender: "Bot",
     chat_from_web: "Web",

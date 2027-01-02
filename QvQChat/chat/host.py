@@ -87,7 +87,6 @@ class ChatHost:
     _chat_key_of: Callable[[Any], str]
     _cmd_handover: Callable[[Any, str, list[str]], Awaitable[None]]
     _cmd_start: Callable[[Any, str, str], Awaitable[None]]
-    _cmd_todo: Callable[[Any, str, str, list[str]], Awaitable[None]]
     _command_home: Callable[[Any], Awaitable[None]]
     _command_role: Callable[[Any], str]
     _drain_waiting: Callable[[str], None]

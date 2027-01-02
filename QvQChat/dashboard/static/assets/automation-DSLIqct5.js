@@ -1,0 +1,1 @@
+import{an as e}from"./index-Bh2OuXjp.js";var t=`/api/qvq`;function n(){return e(`${t}/tasks`)}function r(n){return e(`${t}/tasks/save`,`POST`,n)}function i(n){return e(`${t}/tasks/run`,`POST`,{id:n})}function a(n){return e(`${t}/tasks/delete`,`POST`,{id:n})}function o(n,r){return e(`${t}/tasks/toggle`,`POST`,{id:n,enabled:r})}export{o as a,r as i,n,i as r,a as t};

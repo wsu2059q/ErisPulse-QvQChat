@@ -26,7 +26,7 @@
 
 ## インストール
 
-Python 3.11+、ErisPulse 2.8.0+、プラットフォームアダプター、OpenAI 互換モデルが必要です。
+Python 3.11+、ErisPulse 2.12.1+、プラットフォームアダプター、OpenAI 互換モデルが必要です。
 
 ```bash
 epsdk install ErisPulse-QvQChat
@@ -53,9 +53,9 @@ admins = ["123456"]
 
 [オンラインデモ（模擬データ）](https://qvqdemo.erisdev.com)
 
-<img src=".github/assets/chat-ja.png" width="860" alt="会話" />
+<img src="https://raw.githubusercontent.com/wsu2059q/ErisPulse-QvQChat/v5/.github/assets/chat-ja.png" width="860" alt="会話" />
 
-<img src=".github/assets/overview-ja.png" width="860" alt="概要" />
+<img src="https://raw.githubusercontent.com/wsu2059q/ErisPulse-QvQChat/v5/.github/assets/overview-ja.png" width="860" alt="概要" />
 
 ## 拡張と資料
 

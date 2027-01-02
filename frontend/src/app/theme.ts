@@ -168,7 +168,7 @@ function mirrorTokens(host: HostDocument): void {
   target.setProperty("--glass-sheen", "none");
 }
 
-/** 同步宿主的主题属性、令牌与背景图 */
+/** 同步宿主的主题属性与令牌；内嵌文档保持透明，不复制宿主背景图层 */
 function mirror(host: HostDocument): void {
   const target = document.documentElement;
   target.classList.add(EMBEDDED_CLASS);
@@ -181,34 +181,12 @@ function mirror(host: HostDocument): void {
     if (wallpaper) copyAttr(host.html, target, attr);
     else target.removeAttribute(attr);
   }
-  const style = getComputedStyle(host.body);
-  setWallpaper(
-    wallpaper ? style.backgroundImage : "",
-    style.backgroundSize,
-    style.backgroundPosition,
-    style.backgroundRepeat,
-  );
 }
 
 function copyAttr(from: HTMLElement, to: HTMLElement, attr: string): void {
   const value = from.getAttribute(attr);
   if (value === null) to.removeAttribute(attr);
   else to.setAttribute(attr, value);
-}
-
-function setWallpaper(image: string, size: string, position: string, repeat: string): void {
-  let layer = document.getElementById("qvc-bg");
-  if (!layer && image) {
-    layer = document.createElement("div");
-    layer.id = "qvc-bg";
-    layer.setAttribute("aria-hidden", "true");
-    document.body.prepend(layer);
-  }
-  if (!layer) return;
-  layer.style.backgroundImage = image;
-  layer.style.backgroundSize = size;
-  layer.style.backgroundPosition = position;
-  layer.style.backgroundRepeat = repeat;
 }
 
 function applyLocalMode(): void {

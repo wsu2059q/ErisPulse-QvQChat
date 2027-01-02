@@ -133,7 +133,7 @@ run_prompt(chat_key, prompt, origin)
 
 ## 对话原生 A2UI 卡片
 
-`core/a2ui.py` 定义并校验模型可渲染的 A2UI 界面（`card`、`row`/`column`、`text`、`badge`、`divider`、`image`、`progress`、`table`、`button`、`form` 与表单字段 `input`/`select`/`checkbox`）。内置工具 `a2ui` 只对 Dashboard 来源开放：校验通过后写入 `ToolContext.ui_surfaces` 并经工具事件回调发出 `kind=ui`，`runtime/live.py` 把实时卡片写入运行段并发布 `ui` 事件，Dashboard 对话结束时由 `finalize` 写入回复消息的 `meta.a2ui`。按钮的 `prompt` 与表单的 `submit.prompt`（支持 `{{field_id}}` 占位符）作为用户下一条消息发回对话，模型据此继续调用工具或生态 RPC。服务端只接受白名单节点与字段，图片仅允许 http(s)、站内相对路径与 base64 图片；控制台递归渲染规范化后的节点，不使用原始 HTML。
+`core/a2ui.py` 定义并校验模型可渲染的 A2UI 界面（`card`、`row`/`column`、`text`、`badge`、`divider`、`image`、`progress`、`table`、`button`、`form` 与表单字段 `input`/`select`/`checkbox`）。内置工具 `a2ui` 只对 Dashboard 来源开放：校验通过后写入 `ToolContext.ui_surfaces` 并经工具事件回调发出 `kind=ui`，`runtime/live.py` 把实时卡片写入运行段并发布 `ui` 事件，Dashboard 对话结束时由 `finalize` 写入回复消息的 `meta.a2ui`。按钮的 `prompt` 与表单的 `submit.prompt`（支持 `{{field_id}}` 占位符）作为用户下一条消息发回对话，模型据此继续调用工具或生态 RPC。服务端只接受白名单节点与字段，图片仅允许 http(s)、站内相对路径与 base64 图片；控制台递归渲染规范化后的节点，不使用原始 HTML。节点按平铺 `type` 加同级字段书写；校验器同时接受类型名作键（`{"text": {...}}`）与 `component` 包装两种等价写法，同级节点错误一次汇总返回。
 
 ## 上下文与低 token 策略
 
@@ -203,7 +203,7 @@ BudgetPolicy 合并全局、会话覆盖和超限自动降级，返回生效来�
 
 ## Dashboard
 
-独立路由与侧边栏视窗同一页面：`manager.py` 经 `sdk.router` 注册 REST 路由与 `GET /QvQChat/view`（外壳读取 `dashboard/static/index.html`），`register_view` 以 `iframe_url=/QvQChat/view` 挂进 Dashboard 侧边栏（五语言标题、内置扩展分组）。内嵌时前端读取宿主设计令牌镜像到子页并跟随 Dashboard 主题与语言，隐藏重复顶栏并把侧栏收敛为图标轨道，窄屏与独立打开保持原样。前端源码在 `frontend/`（Vue 3 + Vite + TypeScript，base `/QvQChat/static/`），`pnpm build` 输出到 `dashboard/static/`；`src/i18n/locales` 内置 zh-CN / zh-TW / en / ja / ru 五语言词条。导航分「对话 / 智能体 / 知识 / 观测 / 数据 / 设置」六个大区，页面切换在各区顶部的标签栏；定时任务与触发器归入智能体。对话为默认首屏，设置页按 12 个规则类别集中管理配置；主动发言的提供与配置由生态插件自行管理，控制台不展示提供者。
+独立路由与侧边栏视窗同一页面：`manager.py` 经 `sdk.router` 注册 REST 路由与 `GET /QvQChat/view`（外壳读取 `dashboard/static/index.html`），`register_view` 以 `iframe_url=/QvQChat/view` 挂进 Dashboard 侧边栏的 QvQ 分组（`group="qvq"`，视图标题为 QvQChat、分组名为 QvQ，均以五语言字典注册）。内嵌时文档透明、不复制宿主背景图层，直接透出 Dashboard 背景；前端读取宿主设计令牌镜像到子页并跟随 Dashboard 主题与语言，隐藏重复顶栏并把侧栏收敛为带半透明底色的图标轨道，窄屏与独立打开保持原样。前端源码在 `frontend/`（Vue 3 + Vite + TypeScript，base `/QvQChat/static/`），`pnpm build` 输出到 `dashboard/static/`；`src/i18n/locales` 内置 zh-CN / zh-TW / en / ja / ru 五语言词条。导航分「对话 / 智能体 / 知识 / 观测 / 数据 / 设置」六个大区，页面切换在各区顶部的标签栏；定时任务与触发器归入智能体。对话为默认首屏，设置页按 12 个规则类别集中管理配置；主动发言的提供与配置由生态插件自行管理，控制台不展示提供者。
 
 鉴权：每个 API 路由包一层 guard——有 Dashboard 用它的 `verify_request`，没有则校验自有令牌（Bearer 头或 `?token=`，与 `localStorage.__ep_tk__` / `qvq_token` 对应）；令牌无效返回 401，前端弹出登录浮层。`/QvQChat/view` 外壳本身不拦，数据接口全部要求令牌。对话页直接调用 `run_prompt`。
 

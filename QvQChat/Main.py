@@ -49,8 +49,10 @@ class Main(
 
     :attribute ConfigClass: [type] 声明式配置类
     :attribute I18nClass: [type] 配置项说明的翻译键集合
+    :attribute min_sdk_version: [str] 加载本模块所需的最低 ErisPulse 版本
     """
 
+    min_sdk_version = "2.12.1"
     ConfigClass = QvQConfig
     I18nClass = QvQI18n
     _singleton: Main | None = None

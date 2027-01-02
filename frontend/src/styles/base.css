@@ -67,17 +67,9 @@ svg {
     display: none !important;
 }
 
-/* 内嵌在 ErisPulse Dashboard 时直接沿用宿主表面，不再叠加本页渐变底 */
+/* 内嵌在 ErisPulse Dashboard 时文档透明，直接透出宿主背景 */
 html.qvq-embedded body {
-    background: var(--bg-p);
-}
-
-/* 宿主背景图层：内嵌且宿主设置了背景图时由主题镜像创建 */
-#qvc-bg {
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
+    background: transparent;
 }
 
 :focus-visible {

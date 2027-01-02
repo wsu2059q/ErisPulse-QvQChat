@@ -252,3 +252,45 @@ async def test_dashboard_chat_tool_surface_is_persisted_and_streamed():
     assert last["role"] == "assistant"
     assert last["meta"]["a2ui"][0]["title"] == "确认"
     assert any(evt.get("kind") == "ui" for evt in events)
+
+
+def test_normalize_surface_accepts_type_keyed_and_component_wrapped_nodes():
+    surface = normalize_surface(
+        {
+            "components": [
+                {
+                    "card": {
+                        "title": "进度",
+                        "children": [
+                            {"text": {"text": "第 3 题", "tone": "muted"}},
+                            {"component": {"type": "badge", "badge": {"text": "5/9", "tone": "ok"}}},
+                        ],
+                    }
+                }
+            ]
+        }
+    )
+    card = surface["components"][0]
+    assert card["type"] == "card" and card["title"] == "进度"
+    assert card["children"][0] == {"type": "text", "text": "第 3 题", "variant": "body", "tone": "muted"}
+    assert card["children"][1] == {"type": "badge", "text": "5/9", "tone": "ok"}
+
+
+def test_normalize_surface_reports_every_bad_sibling_with_a_flat_node_hint():
+    with pytest.raises(ValueError) as info:
+        normalize_surface(
+            {"components": [{"text": {"text": "ok"}}, {"label": "x"}, {"type": "html"}]}
+        )
+    message = str(info.value)
+    assert "components[0]" not in message
+    assert "components[1] has no" in message and '"type":"text"' in message
+    assert "components[2].type must be one of" in message
+
+
+def test_a2ui_tool_description_states_flat_node_shape():
+    registry = ToolRegistry()
+    a2ui.register(registry, FakeMain())
+    tool = registry.get("a2ui")
+    assert tool is not None
+    assert "flat object" in tool.description and '{"type":"card"' in tool.description
+    assert tool.parameters["properties"]["components"]["items"]["properties"]["type"]["enum"][0] == "card"

@@ -321,8 +321,8 @@ async def test_qvq_memories_displays_overview(cli_host):
     event = CliEvent(args="memory", user_id="u1", group=True, group_id="1")
     await host._cmd_agent(event)
     reply = event.replies[0][1]
-    assert texts.t("memories_memory_count", count=1) in reply
-    assert texts.t("memories_facts_count", count=1) in reply
+    assert f"{texts.t('card_memory_entries')}: 1" in reply
+    assert f"{texts.t('card_memory_facts')}: 1" in reply
     assert "用户喜欢蓝色" in reply
     assert "熟悉 Python" not in reply
     assert "onebot11:u1" in reply

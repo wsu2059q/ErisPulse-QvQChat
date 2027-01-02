@@ -316,6 +316,8 @@ const messages: Record<string, string> = {
     chat_clear: "清空会话",
     chat_clear_confirm: "清空当前会话的上下文？",
     chat_copy: "复制",
+    chat_copy_context: "复制上下文",
+    chat_copy_context_reply: "回复",
     chat_user: "用户",
     chat_bot_sender: "机器人",
     chat_from_web: "网页",

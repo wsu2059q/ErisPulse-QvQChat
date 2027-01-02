@@ -316,6 +316,8 @@ const messages: Record<string, string> = {
     chat_clear: "セッション消去",
     chat_clear_confirm: "このセッションのコンテキストを消去しますか？",
     chat_copy: "コピー",
+    chat_copy_context: "コンテキストをコピー",
+    chat_copy_context_reply: "返信",
     chat_user: "ユーザー",
     chat_bot_sender: "ボット",
     chat_from_web: "Web",

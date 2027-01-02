@@ -26,7 +26,7 @@ ErisPulse 的智能體模組：對話、擴充工具、記憶、背景任務與�
 
 ## 安裝
 
-需要 Python 3.11+、ErisPulse 2.8.0+、一個平台適配器及 OpenAI 相容模型。
+需要 Python 3.11+、ErisPulse 2.12.1+、一個平台適配器及 OpenAI 相容模型。
 
 ```bash
 epsdk install ErisPulse-QvQChat
@@ -53,9 +53,9 @@ admins = ["123456"]
 
 [線上演示（模擬資料）](https://qvqdemo.erisdev.com)
 
-<img src=".github/assets/chat-zh-TW.png" width="860" alt="對話" />
+<img src="https://raw.githubusercontent.com/wsu2059q/ErisPulse-QvQChat/v5/.github/assets/chat-zh-TW.png" width="860" alt="對話" />
 
-<img src=".github/assets/overview-zh-TW.png" width="860" alt="概覽" />
+<img src="https://raw.githubusercontent.com/wsu2059q/ErisPulse-QvQChat/v5/.github/assets/overview-zh-TW.png" width="860" alt="概覽" />
 
 ## 擴充與資料
 

@@ -8,10 +8,12 @@ import { toast } from "@/app/toast";
 import { t } from "@/i18n";
 import { copyText } from "@/utils/copy";
 import { fmtNum, fmtTs } from "@/utils/format";
+import { toolOriginLabel } from "@/utils/tools";
 import { mdRender } from "@/utils/md";
 import EpMenu from "@/ui/EpMenu.vue";
 import Icon from "@/ui/Icon.vue";
 import { loadMessages, state } from "./store";
+import { hasMessageContext, messageContextText } from "./contextCopy";
 import A2uiSurface from "./A2uiSurface.vue";
 import ThinkFold from "./ThinkFold.vue";
 import ToolFold from "./ToolFold.vue";
@@ -120,6 +122,8 @@ const runId = computed(() => {
   return typeof value === "string" ? value : "";
 });
 
+const hasContext = computed(() => hasMessageContext(props.message));
+
 const uiSurfaces = computed<A2uiSurfaceData[]>(() => {
   const value = props.message.meta?.a2ui;
   return Array.isArray(value) ? value : [];
@@ -166,6 +170,20 @@ function quote(): void {
 
 function copy(): void {
   copyText(displayContent.value, (ok) => toast(ok ? t("copied") : t("copy_fail"), ok ? "ok" : "er"));
+}
+
+function copyContext(): void {
+  const text = messageContextText(props.message, {
+    inject: t("chat_inject_fold"),
+    think: t("chat_think"),
+    tool: t("run_flow_tool"),
+    reply: t("chat_copy_context_reply"),
+    failed: t("run_state_failed"),
+    duplicate: t("tool_duplicate"),
+    chars: t("prompt_chars"),
+    originLabel: toolOriginLabel,
+  });
+  copyText(text, (ok) => toast(ok ? t("copied") : t("copy_fail"), ok ? "ok" : "er"));
 }
 
 async function remove(): Promise<void> {
@@ -301,6 +319,9 @@ onBeforeUnmount(pressEnd);
         </button>
         <button type="button" class="menu-item" @click="copy">
           {{ $t("chat_copy") }}
+        </button>
+        <button v-if="hasContext" type="button" class="menu-item" @click="copyContext">
+          {{ $t("chat_copy_context") }}
         </button>
         <button v-if="role === 'assistant'" type="button" class="menu-item" @click="openRun">
           {{ $t("run_view_chain") }}
